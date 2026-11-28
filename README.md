@@ -1,4 +1,6 @@
-# dense2moe
+# fmoe
+
+The Python package is dense2moe; the project is fmoe.
 
 Turn a **dense** HuggingFace transformer checkpoint into a **Mixtral-style Mixture-of-Experts**
 checkpoint: same total parameter count, but only `k` of `E` experts are active per token.
