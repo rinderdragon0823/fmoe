@@ -21,3 +21,6 @@ media/
 # test fixtures are part of the repo (the ignore above is for real checkpoints)
 !examples/**/*.safetensors
 !tests/fixtures/**
+
+# local working notes, not part of the public repo
+docs/
