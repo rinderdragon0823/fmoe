@@ -8,8 +8,8 @@ import time
 
 import numpy as np
 
-sys.path.insert(0, r"C:\Users\rinde\.openclaw\workspace\tools")
-sys.path.insert(0, r"C:\Users\rinde\.openclaw\workspace\tools\dense2moe\examples")
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from dense2moe import tcq  # noqa: E402
 from tcq_bench import int_quant_blocks, read_tensor  # noqa: E402
 

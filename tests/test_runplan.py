@@ -10,7 +10,7 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT.parent) not in sys.path:
-    sys.path.insert(0, str(_ROOT.parent))
+    sys.path.insert(0, str(_ROOT))
 
 from dense2moe import runplan  # noqa: E402
 

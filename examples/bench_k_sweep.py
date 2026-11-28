@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import sys
 
-sys.path.insert(0, r"C:\Users\rinde\.openclaw\workspace\tools")
-sys.path.insert(0, r"C:\Users\rinde\.openclaw\workspace\tools\dense2moe\examples")
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 import bench_this_machine as b  # noqa: E402
 
 GB = b.GB

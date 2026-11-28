@@ -16,7 +16,7 @@ import time
 
 import numpy as np
 
-sys.path.insert(0, r"C:\Users\rinde\.openclaw\workspace\tools")
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
 from dense2moe import place  # noqa: E402
 
 GB = 1_000_000_000

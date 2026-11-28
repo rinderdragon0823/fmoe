@@ -24,7 +24,7 @@ import numpy as np
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT.parent) not in sys.path:
-    sys.path.insert(0, str(_ROOT.parent))
+    sys.path.insert(0, str(_ROOT))
 
 os.environ.setdefault("DENSE2MOE_QUIET", "1")
 

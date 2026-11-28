@@ -18,7 +18,7 @@ import numpy as np
 
 _ROOT = Path(__file__).resolve().parents[1]          # .../tools/dense2moe
 if str(_ROOT.parent) not in sys.path:
-    sys.path.insert(0, str(_ROOT.parent))            # .../tools
+    sys.path.insert(0, str(_ROOT))            # .../tools
 
 from dense2moe import st_io, surgery, verify      # noqa: E402
 from dense2moe.surgery import ConversionError     # noqa: E402
