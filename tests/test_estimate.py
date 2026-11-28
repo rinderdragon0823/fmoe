@@ -123,10 +123,10 @@ class TestCLI(unittest.TestCase):
 
     def run_cli(self, *args, cwd=None):
         env = dict(os.environ)
-        env["PYTHONPATH"] = str(_ROOT.parent) + os.pathsep + env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = str(_ROOT) + os.pathsep + env.get("PYTHONPATH", "")
         return subprocess.run(
             [sys.executable, "-m", "dense2moe", *args],
-            capture_output=True, text=True, timeout=180, env=env, cwd=cwd,
+            capture_output=True, text=True, timeout=180, env=env, cwd=cwd or str(_ROOT),
         )
 
     def test_estimate_cli_27b(self):

@@ -4,7 +4,7 @@ Stage 2 (強制MoE変換器 / fmoe):
     python -m dense2moe {oracle,fit,squeeze,allocate,pack,dequant-check,prove}
 
 GGUF export (llama.cpp):
-    python -m dense2moe {export-mixtral,collapse,export-gguf,gguf-check}
+    python -m dense2moe {export-mixtral,collapse,export-native,export-gguf,gguf-check}
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from . import __version__, estimate, router, st_io, surgery, verify
 from . import allocate as allocate_mod
 from . import auto as auto_mod
 from . import collapse as collapse_mod
+from . import native_moe as native_moe_mod
 from . import gguf_export, hf_native, mixtral_hf, verify_gguf
 from . import oracle as oracle_mod
 from . import pack as pack_mod
@@ -471,6 +472,21 @@ def cmd_export_mixtral(args) -> int:
     return 0
 
 
+def cmd_export_moe_native(args) -> int:
+    res = native_moe_mod.export_moe_native(
+        args.dir, args.out, target=args.target,
+        shexp=args.shared_expert_size, copy=args.copy, force=args.force,
+    )
+    print(f"export-native-moe: {res['shards']} shards ({'/'.join(res['shard_mode'])}), "
+          f"{res['shexp_tensors']} synthetic shared-expert tensors "
+          f"({res['shexp_shard_bytes'] / 1e6:.1f} MB), vision: text-only")
+    print(f"  -> {res['out']}")
+    print(f"  next: {res['next_cmd']}")
+    if args.json:
+        print(json.dumps(res, indent=2))
+    return 0
+
+
 def _parse_scale(value):
     if value is None:
         return None
@@ -826,6 +842,24 @@ def build_parser() -> argparse.ArgumentParser:
     mx.add_argument("--force", action="store_true")
     mx.add_argument("--json", action="store_true")
     mx.set_defaults(func=cmd_export_mixtral)
+
+    xn = sub.add_parser(
+        "export-native-moe",
+        help="rewrite a converted dir into the llama.cpp-native Qwen3.5-MoE layout")
+    xn.add_argument("--dir", required=True, help="converted MoE directory")
+    xn.add_argument("--out", required=True, help="output directory (llama.cpp-ready)")
+    xn.add_argument("--target", default="qwen35moe",
+                    choices=list(native_moe_mod.TARGETS),
+                    help="llama.cpp architecture to target (default: qwen35moe)")
+    xn.add_argument("--shared-expert-size", type=int, default=256,
+                    help="synthetic zero shared-expert width; the QWEN35MOE loader "
+                         "requires the tensors, 256 keeps them Q2_K-quantizable "
+                         "(default: 256)")
+    xn.add_argument("--copy", action="store_true",
+                    help="copy shards instead of hard-linking them")
+    xn.add_argument("--force", action="store_true")
+    xn.add_argument("--json", action="store_true")
+    xn.set_defaults(func=cmd_export_moe_native)
 
     cl = sub.add_parser(
         "collapse",
