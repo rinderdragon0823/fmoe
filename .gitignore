@@ -1,0 +1,23 @@
+# local environments and derived artifacts - never commit these
+.venv*/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# exported / intermediate model artifacts
+*.gguf
+*.safetensors
+*.bin
+*.npz
+*.npy
+*.pt
+
+# scratch
+scratch/
+out/
+media/
+
+# test fixtures are part of the repo (the ignore above is for real checkpoints)
+!examples/**/*.safetensors
+!tests/fixtures/**

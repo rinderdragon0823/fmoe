@@ -1,0 +1,57 @@
+{
+  "layer": 0,
+  "E": 4,
+  "k": 2,
+  "E_eff": 4,
+  "k_eff": 2,
+  "group_size": 32,
+  "budget_bytes": 40000,
+  "total_bytes": 39936,
+  "active_bytes_per_token": 20352.0,
+  "active_params": 24576.0,
+  "total_distortion": 0.21338928686461106,
+  "dropped_experts": [],
+  "rows": [
+    {
+      "expert": 0,
+      "freq": 0.625,
+      "bits": 4,
+      "dist": 0.13576602711157734,
+      "contribution": 0.08485376694473584,
+      "bytes": 9216,
+      "params": 12288,
+      "dropped": false
+    },
+    {
+      "expert": 1,
+      "freq": 0.625,
+      "bits": 6,
+      "dist": 0.03381578072256912,
+      "contribution": 0.0211348629516057,
+      "bytes": 12288,
+      "params": 12288,
+      "dropped": false
+    },
+    {
+      "expert": 2,
+      "freq": 0.46875,
+      "bits": 4,
+      "dist": 0.14095135904562567,
+      "contribution": 0.06607094955263704,
+      "bytes": 9216,
+      "params": 12288,
+      "dropped": false
+    },
+    {
+      "expert": 3,
+      "freq": 0.28125,
+      "bits": 4,
+      "dist": 0.14695007081113765,
+      "contribution": 0.041329707415632466,
+      "bytes": 9216,
+      "params": 12288,
+      "dropped": false
+    }
+  ],
+  "notes": []
+}
