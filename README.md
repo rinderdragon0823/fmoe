@@ -1,14 +1,14 @@
 # fmoe
 
-The Python package is dense2moe; the project is fmoe.
+Python パッケージ名は dense2moe で、プロジェクト名は fmoe です。
 
-Turn a **dense** HuggingFace transformer checkpoint into a **Mixtral-style Mixture-of-Experts**
-checkpoint: same total parameter count, but only `k` of `E` experts are active per token.
+**dense** な HuggingFace transformer チェックポイントを **Mixtral 形式の Mixture-of-Experts**
+チェックポイントに変換します。総パラメータ数は同じまま、トークンごとに `E` 個中 `k` 個の expert だけが有効になります。
 
-Pure Python + numpy. No torch, no transformers, no network access. Sharded safetensors are
-streamed tensor-by-tensor, so a 100 GB checkpoint converts in bounded memory.
-(Only the optional training loop, `train.py`, needs torch; every other command runs
-without it.)
+純粋な Python + numpy です。torch も transformers も使わず、ネットワークアクセスもありません。シャーディングされた safetensors は
+テンソル単位でストリーミングするため、100 GB のチェックポイントも限られたメモリで変換できます。
+(任意の学習ループ `train.py` だけが torch を必要とし、それ以外のコマンドは
+torch なしで動作します。)
 
 ```
 tools/dense2moe/
@@ -47,7 +47,7 @@ tools/dense2moe/
     └── test_train.py      # torch training: identity, router/expert runs, reload
 ```
 
-## Install / run
+## インストール / 実行
 
 ```powershell
 # from the directory that contains the `dense2moe` package (i.e. tools/)
@@ -55,11 +55,11 @@ cd C:\Users\rinde\.openclaw\workspace\tools
 python -m dense2moe --help
 ```
 
-Requirements: Python 3.10+ and numpy. `safetensors` is **optional** — it is only used by the
-interop tests to cross-check that files written here are spec-compliant. Everything else uses
-the built-in reader/writer in `st_io.py`.
+必要なものは Python 3.10+ と numpy です。`safetensors` は**任意**で、ここで書き出したファイルが
+仕様に準拠しているかを相互運用テストで照合するときにだけ使います。それ以外はすべて
+`st_io.py` 内蔵のリーダー/ライターを使います。
 
-## Quickstart
+## クイックスタート
 
 ```powershell
 # 1. see what the conversion would cost
@@ -76,7 +76,7 @@ python -m dense2moe convert --src .\my-dense-model --out .\my-moe-model `
 python -m dense2moe verify --dir .\my-moe-model --source .\my-dense-model
 ```
 
-Demo on a random toy model:
+ランダムな toy モデルでのデモ:
 
 ```powershell
 python dense2moe\examples\make_tiny_dense.py dense2moe\examples\tiny
@@ -87,10 +87,10 @@ python -m dense2moe verify --dir dense2moe\examples\tiny_moe --source dense2moe\
 
 ## Stage 2: 強制MoE変換器 / fmoe
 
-Stage 1 proves that the split is exact. Stage 2 (`fmoe`) treats that exact split as the
-reference point and then **squeezes** it: fit a router without training, sweep `k`, spend a
-bit budget where it hurts least, and pack the result with a manifest. See `DESIGN.md`
-(Japanese) for the full rationale.
+Stage 1 は分割が厳密であることを証明します。Stage 2（`fmoe`）はその厳密な分割を
+基準点として扱い、そこから**絞り込み**ます。学習なしで router を適合させ、`k` を掃引し、
+ビット予算を最も痛みの少ない場所に配分し、結果を manifest 付きでパックします。詳細な根拠は
+`DESIGN.md`（日本語）を参照してください。
 
 ```powershell
 # exact-reconstruction check (sum of all E experts vs dense FFN; optional --source)
@@ -123,74 +123,73 @@ python -m dense2moe pack --dir .\my_moe --out .\my_moe_q --plan plan.json
 python -m dense2moe dequant-check --dir .\my_moe_q --ref .\my_moe
 ```
 
-`--hidden h.npy` (or `.npz` with an `h` array) feeds real cached activations `[N, H]`.
-Without it, `--tokens` synthetic normal vectors are used; treat those numbers as a property
-of the layer's weights, not of a corpus.
+`--hidden h.npy`（または `h` 配列を持つ `.npz`）は、実際にキャッシュした活性値 `[N, H]` を入力します。
+指定しない場合は `--tokens` 個の合成正規乱数ベクトルが使われるため、その数値はコーパスの性質ではなく
+そのレイヤの重みの性質として扱ってください。
 
-What the commands answer:
+各コマンドが答えること:
 
 | command | question |
 | --- | --- |
-| `prove` | does the sum of all experts still equal the dense FFN? (max abs diff) |
-| `oracle` | what is the *best possible* k-of-E error floor, and which experts? |
-| `fit` | how well can a single `[E,H]` linear router reproduce those subsets? |
-| `squeeze` | at each k: oracle/router error vs active bytes/token and active params |
-| `allocate` | which expert gets which of {8,6,4,3,2} bits under a byte budget? |
-| `auto` | the same, for every layer at once, under one global budget |
-| `place` | which experts live in VRAM, which stream from RAM over PCIe, which from SSD? |
-| `pack` | write a uint8 bit-packed artifact that dequantizes back within bound |
+| `prove` | すべての expert の和は依然として dense FFN と等しいか（最大絶対差） |
+| `oracle` | *達成可能な最良*の k-of-E 誤差下限はいくらか、それはどの expert か |
+| `fit` | 単一の `[E,H]` 線形 router がその部分集合をどれだけ再現できるか |
+| `squeeze` | 各 k で、oracle/router 誤差とトークンあたり有効バイト数・有効パラメータ数の関係 |
+| `allocate` | バイト予算のもとで、どの expert に {8,6,4,3,2} の何ビットを割り当てるか |
+| `auto` | 同じことを全レイヤについて一度に、単一のグローバル予算で |
+| `place` | どの expert が VRAM に常駐し、どれが PCIe 経由で RAM から、どれが SSD から流れるか |
+| `pack` | 誤差上限内で逆量子化できる uint8 ビットパック成果物を書き出す |
 
-**File bytes vs active bytes.** `k` does not change checkpoint size. It changes the bytes
-touched per token, `sum_e freq_e * bytes_e` (with `sum_e freq_e = k`). `allocate` prints
-both, and `squeeze --budget-bytes` budgets the active path, not the file.
+**ファイルのバイト数と有効バイト数。** `k` はチェックポイントのサイズを変えません。変わるのは
+トークンあたりに触れるバイト数 `sum_e freq_e * bytes_e`（`sum_e freq_e = k`）です。`allocate` は
+両方を表示し、`squeeze --budget-bytes` はファイルではなく有効パスを予算対象にします。
 
-`pack` keeps Mixtral tensor names: expert `*.weight` becomes a flat `U8` blob of packed
-codes, with `<name>.scale` / `<name>.zero` (`F32`) companions. `quant_manifest.json`
-records bits, group size, original shape, packed byte count and the round-trip error bound.
-For a file llama.cpp can actually load, see [GGUF export](#gguf-export-llamacpp); the packed
-`U8` artifact is not GGUF and is not loadable by llama.cpp.
+`pack` は Mixtral のテンソル名を維持します。expert の `*.weight` はパック済みコードの
+フラットな `U8` ブロブになり、`<name>.scale` / `<name>.zero`（`F32`）が付随します。`quant_manifest.json`
+にはビット数、グループサイズ、元の形状、パック後のバイト数、往復の誤差上限が記録されます。
+llama.cpp が実際にロードできるファイルについては [GGUF export](#gguf-export-llamacpp) を参照してください。パックされた
+`U8` 成果物は GGUF ではなく、llama.cpp ではロードできません。
 
-### Whole-model `auto`
+### モデル全体の `auto`
 
-`allocate`/`squeeze` analyse one layer. `auto` removes the per-layer hand work:
+`allocate`/`squeeze` は 1 レイヤを解析します。`auto` はレイヤごとの手作業をなくします:
 
-1. **discover** every layer that has `mlp.experts.{e}.*` tensors (headers only), and say
-   how many it found;
-2. **hidden states** come from `--hidden-dir`, one file per layer
-   (`layer{N}.npy`, or `layer{N}.npz` with key `h` or the first key). A missing file is
-   a hard error unless `--allow-synthetic` is given, in which case a seeded normal
-   sample is used **and a warning states that these are not corpus statistics**;
-3. **per layer**: oracle assignment (`oracle.py`) for the frequency vector and
-   `allocate.distortion_table` for `D_e(b)` / `bytes_e(b)`;
-4. **one global water-filling** over all `(layer, expert, bits)` candidates under a
-   single `--budget-bytes` (accepts `12GB`, `12GiB`, `512M`, `1.5e9`). Every expert
-   starts at the lowest allowed width; each step buys the upgrade with the best
-   `freq_e·(D_e(b_old)−D_e(b_new))` per added byte; the walk stops when the next best
-   upgrade no longer fits. This is cross-layer, not a per-layer proportional split;
-5. **`--auto-k`** picks `k` per layer instead of a fixed one. The exact rule:
-   `g_k = (err(k−1) − err(k)) / (active_bytes(k) − active_bytes(k−1))`, with active
-   bytes priced at the 4-bit option; the model-wide median of all `g_k` is the
-   threshold, and each layer takes the **largest** `k` with `g_k >= median`. `--top-k`
-   is ignored when `--auto-k` is set;
-6. **`--plan-out`** (default `fmoe_auto_plan.json`) writes
-   `{"layers": [{"layer", "E", "k", "rows": [{"expert", "freq", "bits", ...}]}]}`,
-   which `pack.load_plan` already accepts, so `pack --plan` reproduces the bits;
-7. **`--pack-out DIR`** optionally packs that plan and runs `dequant_check` against
-   `--dir`, printing `PASS`/`FAIL` with the worst tensor (exit code 1 on FAIL).
+1. **discover**: `mlp.experts.{e}.*` テンソルを持つレイヤをすべて（ヘッダーのみで）検出し、
+   何個見つけたかを報告します。
+2. **hidden states** は `--hidden-dir` から取得し、レイヤごとに 1 ファイルとします
+   （`layer{N}.npy`、またはキー `h` か最初のキーを持つ `layer{N}.npz`）。ファイルがない場合は
+   ハードエラーです。`--allow-synthetic` を指定した場合だけ、シード付きの正規乱数サンプルが使われ、
+   **これらはコーパスの統計量ではない旨の警告**が出ます。
+3. **レイヤごと**: 頻度ベクトルは oracle 割り当て（`oracle.py`）、
+   `D_e(b)` / `bytes_e(b)` は `allocate.distortion_table` で求めます。
+4. **単一のグローバルな water-filling** を、すべての `(layer, expert, bits)` 候補に対して
+   1 つの `--budget-bytes`（`12GB`、`12GiB`、`512M`、`1.5e9` を受け付け）のもとで行います。各 expert は
+   許される最小のビット幅から始まり、各ステップでは追加バイトあたりの
+   `freq_e·(D_e(b_old)−D_e(b_new))` が最良のアップグレードを購入します。次に良い
+   アップグレードが収まらなくなった時点で停止します。これはレイヤごとの比例配分ではなく、レイヤ横断です。
+5. **`--auto-k`** は固定値の代わりにレイヤごとに `k` を選びます。正確な規則は次のとおりです。
+   `g_k = (err(k−1) − err(k)) / (active_bytes(k) − active_bytes(k−1))` で、有効バイトは
+   4 ビット選択時の値で評価します。全 `g_k` のモデル全体の中央値がしきい値となり、
+   各レイヤは `g_k >= median` を満たす**最大**の `k` を採用します。`--auto-k` 指定時は `--top-k`
+   は無視されます。
+6. **`--plan-out`**（既定は `fmoe_auto_plan.json`）は
+   `{"layers": [{"layer", "E", "k", "rows": [{"expert", "freq", "bits", ...}]}]}` を書き出します。
+   これは `pack.load_plan` がそのまま受け付ける形式なので、`pack --plan` で同じビットを再現できます。
+7. **`--pack-out DIR`** を指定すると、その plan をパックし、`--dir` に対して `dequant_check` を実行して
+   最悪のテンソルとともに `PASS`/`FAIL` を表示します（FAIL 時は終了コード 1）。
 
-The table prints **file bytes** (checkpoint size) and **active bytes/token**
-(`Σ freq_e·bytes_e`, the bandwidth actually touched, with `Σ freq_e = k`) separately,
-plus the resulting per-layer bit histogram. `--json` dumps the whole summary.
-Because the greedy upgrade order does not depend on the budget, a larger budget always
-extends the same prefix, so weighted distortion is monotone non-increasing in the
-budget.
+表には**ファイルのバイト数**（チェックポイントサイズ）と**トークンあたりの有効バイト数**
+（`Σ freq_e·bytes_e`、実際に触れる帯域幅で、`Σ freq_e = k`）が別々に表示され、
+さらにレイヤごとのビットヒストグラムも出ます。`--json` はサマリ全体をダンプします。
+貪欲なアップグレード順序は予算に依存しないため、予算を増やすと常に
+同じプレフィックスが延長され、重み付き歪みは予算に対して単調非増加になります。
 
-### Memory-tier placement (`place`)
+### メモリ階層への配置（`place`）
 
-`auto` decides **how many bits** each expert gets. `place` decides **where the bytes
-live**, which is the other half of a Strata-style plan: with `k << E` only a few
-experts are touched per token, so a 27B-class MoE can keep its hot experts resident
-on the GPU, stream the rest from RAM over PCIe, and leave the tail on SSD.
+`auto` は各 expert が**何ビット**になるかを決めます。`place` は**バイトがどこに住むか**を決めます。
+これは Strata 風プランのもう半分です。`k << E` ではトークンごとに触れる expert はわずかなので、
+27B 級の MoE はホットな expert を GPU に常駐させ、残りを PCIe 経由で RAM からストリーミングし、
+末尾は SSD に置けます。
 
 ```powershell
 python -m dense2moe place --dir .\my_moe --hidden-dir .\acts -k 2 `
@@ -207,40 +206,38 @@ python -m dense2moe place --dir .\my_moe --hidden-dir .\acts --joint `
     --bits-options 2,3,4,6,8 --max-distortion 0.02
 ```
 
-Cost model, stated explicitly:
+コストモデルは明示すると次のとおりです:
 
 ```
 expected_ms_per_token = 1e3 * sum_e freq_e * bytes_e / bw(tier_e)
 ```
 
-with `freq_e` from the same oracle top-k assignment `auto` uses (`sum_e freq_e = k`)
-and `bytes_e` computed with `pack`'s formula (`ceil(numel*bits/8)` code bytes + 8 B
-per group, biases raw f32). Tiers: VRAM (`--vram-bw`), RAM reached over the PCIe link
-(effective bandwidth `min(--ram-bw, --pcie-bw)`), SSD (`--ssd-bw`). Capacities accept
-`8GB` / `64GB` / `1.2TB` (decimal) or `GiB` (binary) via `auto.parse_bytes`.
+ここで `freq_e` は `auto` が使うのと同じ oracle の top-k 割り当て（`sum_e freq_e = k`）から、
+`bytes_e` は `pack` の式（`ceil(numel*bits/8)` のコードバイト + グループあたり 8 B、
+bias は生の f32）で計算します。階層は VRAM（`--vram-bw`）、PCIe リンク経由で到達する RAM
+（実効帯域 `min(--ram-bw, --pcie-bw)`）、SSD（`--ssd-bw`）です。容量は
+`8GB` / `64GB` / `1.2TB`（10 進）または `GiB`（2 進）を `auto.parse_bytes` 経由で受け付けます。
 
-**Two estimates are always printed**, never one standing in for the other: *k-hot*
-(the bytes a token actually touches, `sum freq_e = k`) and *all-experts-hit* (every
-expert read once; the pessimistic upper bound). Each tier also gets its expert count,
-bytes, share of decode work and ms/token.
+**2 つの見積もりが常に表示され**、片方がもう片方の代わりになることはありません。*k-hot*
+（トークンが実際に触れるバイト数、`sum freq_e = k`）と *all-experts-hit*（全 expert を
+1 回ずつ読む悲観的な上限）です。各階層についても expert 数、バイト数、デコード作業の
+割合、ms/token が出ます。
 
-`--hardware auto` probes total RAM (Win32 `GlobalMemoryStatusEx`, `/proc/meminfo`,
-or `sysconf`) and NVIDIA VRAM
-(`nvidia-smi`) and prints what it detected; when a probe fails it falls back to the
-documented defaults (8 GB VRAM, 64 GB RAM) and says so. `--reserve-vram` subtracts
-space for the dense remainder (attention/embeddings, which this planner does not
-model) from the VRAM budget.
+`--hardware auto` は総 RAM（Win32 `GlobalMemoryStatusEx`、`/proc/meminfo`、
+または `sysconf`）と NVIDIA VRAM（`nvidia-smi`）を調べ、検出結果を表示します。
+検出に失敗した場合はドキュメント記載の既定値（VRAM 8 GB、RAM 64 GB）にフォールバックし、
+その旨を表示します。`--reserve-vram` は dense の残り（attention/embeddings。このプランナは
+モデル化していません）の分を VRAM 予算から差し引きます。
 
-Assignment is the **fractional-knapsack greedy**, not an exact optimum: experts are
-ordered by `freq_e / bytes_e`, each takes VRAM if it still fits, else RAM, else SSD,
-and the table prints that caveat with the result. `--joint` starts from every expert
-at the highest allowed bit width and spends `--max-distortion` (default: the
-`--plan-in`/uniform `--bits` baseline distortion, same `D_e(b)` table as `allocate`)
-on the bit downgrades that buy the most milliseconds, re-deriving the tier split
-after every step; it prints the Pareto frontier it walked, and refuses with an
-explanation when even the highest bit width misses the cap.
+割り当ては**fractional-knapsack の貪欲法**であり、厳密な最適解ではありません。expert は
+`freq_e / bytes_e` で並べられ、まだ収まるなら VRAM、次に RAM、次に SSD へと配置され、
+表にはその注意書きが結果とともに表示されます。`--joint` は全 expert を許される最大ビット幅から
+始め、`--max-distortion`（既定は `--plan-in`/uniform `--bits` のベースライン歪み。`allocate` と同じ
+`D_e(b)` 表）を、ミリ秒を最も稼ぐビットダウングレードに費やし、各ステップ後に階層分割を
+再計算します。歩いた Pareto フロンティアを表示し、最大ビット幅でも上限を満たせない場合は
+理由を付けて拒否します。
 
-`--out` (default `fmoe_place.json`) writes `fmoe-place-v1`:
+`--out`（既定は `fmoe_place.json`）は `fmoe-place-v1` を書き出します:
 
 ```json
 {"format": "fmoe-place-v1",
@@ -255,23 +252,22 @@ explanation when even the highest bit width misses the cap.
  "caveat": "model-based estimate ... NOT measured tok/s"}
 ```
 
-The per-tensor `bits`/`tier`/`bytes` entries are what a runtime needs; the `hardware`
-block records every capacity and bandwidth used so a plan can be reproduced.
+テンソルごとの `bits`/`tier`/`bytes` エントリがランタイムに必要な情報で、`hardware`
+ブロックには使用した全容量と帯域が記録されるため、プランを再現できます。
 
-`examples/place_27b_estimate.py` runs the same sizing/assignment functions on the
-published 27B geometry (no checkpoint needed) — it is an illustration, not a
-measurement:
+`examples/place_27b_estimate.py` は同じサイズ計算/割り当て関数を公開されている 27B の
+形状に対して実行します（チェックポイント不要）。これは実測ではなく
+例示です:
 
 ```powershell
 python dense2moe\examples\place_27b_estimate.py
 ```
 
-## GGUF export (llama.cpp)
+## GGUF エクスポート（llama.cpp）
 
-`convert` writes a Mixtral-shaped MoE, but with *its* tensor names
-(`mlp.experts.E.gate_proj.weight`) and the source layer prefix. llama.cpp cannot read that,
-so there are three commands that hand the problem to upstream instead of reimplementing the
-format:
+`convert` は Mixtral 形式の MoE を書き出しますが、テンソル名は*独自*のもの
+（`mlp.experts.E.gate_proj.weight`）で、元レイヤのプレフィックスが付きます。llama.cpp はそれを読めないため、
+フォーマットを再実装する代わりに問題を上流に渡す 3 つのコマンドがあります:
 
 ```powershell
 # 1. converted dir -> canonical HF-Mixtral layout (renames only, streamed)
@@ -284,32 +280,30 @@ python -m dense2moe export-gguf --dir .\my_moe --out .\my_moe.gguf --expert-scal
 python -m dense2moe gguf-check --gguf .\my_moe.gguf --prompt "hello" --n-predict 4
 ```
 
-### Two export modes, and what is actually possible
+### 2 つのエクスポートモードと、実際に可能なこと
 
-llama.cpp has an MoE graph for the Llama/Mistral family (`block_sparse_moe`), for
-Qwen3 (`LLM_ARCH_QWEN3MOE`) and for the Llama-shaped DeepSeek-LLM. GPT-2,
-Falcon/Bloom, MPT, BERT, T5, Phi-3, GPT-NeoX, Gemma and *dense Qwen2* are either
-dense-only graphs or need tensors a dense checkpoint does not have, so a file
-labelled "MoE" would not run. `export-gguf --mode` therefore has two honest
-answers:
+llama.cpp には Llama/Mistral ファミリ（`block_sparse_moe`）、Qwen3（`LLM_ARCH_QWEN3MOE`）、
+そして Llama 形状の DeepSeek-LLM 向けの MoE グラフがあります。GPT-2、Falcon/Bloom、MPT、BERT、T5、
+Phi-3、GPT-NeoX、Gemma、そして *dense な Qwen2* は、dense 専用グラフか、
+dense チェックポイントには存在しないテンソルを必要とするため、「MoE」とラベル付けした
+ファイルは動作しません。したがって `export-gguf --mode` には 2 つの正直な答えがあります:
 
-| mode | what is written | when it applies |
+| mode | 書き出されるもの | 適用対象 |
 | --- | --- | --- |
-| `moe` | Mixtral layout (`arch=llama`) or Qwen3MoE - both with `n_expert=E` | llama / mistral / smollm / olmo / qwen3 (`qwen3moe`) / deepseek-llm (`arch=llama`) |
-| `collapsed` | the dense model back in its **original** HF layout, then that family's llama.cpp handler | gpt2, falcon, mpt, bert, t5, phi3, gpt_neox, gemma, **qwen2 / qwen2.5** |
-
-The MoE target is chosen from the recorded source `model_type`: dense Qwen3
-carries `q_norm`/`k_norm` and maps onto `qwen3moe` (proven: PPL 17.4643 vs dense
-17.4652). Dense Qwen2 does **not** map onto `qwen2moe`: that graph requires a
-shared expert (`ffn_gate_inp_shexp` + the three SHeXP matrices), a dense
-checkpoint has none, and a synthesized all-zero shared expert loaded but produced
-NaN logits in b12777 - checked at width 1 and chunk width, with and without the
-q/k/v attention biases, at `expert_scale` 1 and 4. `qwen2moe` is therefore
-refused with that evidence, and dense Qwen2/Qwen2.5 exports collapsed. Where a
-Qwen MoE *is* written, tied embeddings (no `lm_head`) are materialized as
-`lm_head.weight` from `embed_tokens` - the same matrix - because the graph loads
-an explicit output tensor. DeepSeek-V2/V3 are *not* targeted: MLA has no
-Mixtral/Qwen slot, and a dense checkpoint has no MLA tensors to begin with.
+| `moe` | Mixtral レイアウト（`arch=llama`）または Qwen3MoE。どちらも `n_expert=E` | llama / mistral / smollm / olmo / qwen3 (`qwen3moe`) / deepseek-llm (`arch=llama`) |
+| `collapsed` | dense モデルを**元の** HF レイアウトに戻し、そのファミリの llama.cpp ハンドラで扱う | gpt2, falcon, mpt, bert, t5, phi3, gpt_neox, gemma, **qwen2 / qwen2.5** |
+MoE のターゲットは記録された元の `model_type` から選びます。dense な Qwen3 は
+`q_norm`/`k_norm` を持ち `qwen3moe` に対応します（実証済み: PPL 17.4643 対 dense
+17.4652）。dense な Qwen2 は `qwen2moe` に**対応しません**。そのグラフは共有 expert
+（`ffn_gate_inp_shexp` + 3 つの SHeXP 行列）を必要とし、dense チェックポイントには
+それがありません。合成した全ゼロの共有 expert はロードできましたが、b12777 で
+NaN ロジットを出しました。幅 1 とチャンク幅で、q/k/v の attention bias あり・なしの両方、
+`expert_scale` 1 と 4 で確認済みです。そのため `qwen2moe` はその証拠とともに
+拒否し、dense な Qwen2/Qwen2.5 は collapsed としてエクスポートします。Qwen MoE を
+*実際に*書き出す場合、tied embeddings（`lm_head` なし）は `embed_tokens` から
+`lm_head.weight` として実体化します（同じ行列です）。グラフが明示的な出力テンソルを
+ロードするためです。DeepSeek-V2/V3 は対象外です。MLA には Mixtral/Qwen のスロットがなく、
+そもそも dense チェックポイントに MLA テンソルがありません。
 
 ```powershell
 python -m dense2moe export-gguf --matrix                           # the whole capability matrix
@@ -318,130 +312,123 @@ python -m dense2moe export-gguf --dir .\my_moe --out .\my_moe.gguf --mode moe
 python -m dense2moe collapse --dir .\gpt2_moe --out .\gpt2_dense   # inverse surgery, no GGUF
 ```
 
-`--mode auto` (default) picks `moe` only where the runtime has the graph,
-otherwise `collapsed`, and prints why. Asking for `--mode moe` on a GPT-2 source
-fails with the family, the reason and the matrix rather than writing a file that
-cannot load.
+`--mode auto`（既定）はランタイムにグラフがある場合だけ `moe` を選び、それ以外は
+`collapsed` として理由を表示します。GPT-2 のソースに対して `--mode moe` を要求すると、
+ロードできないファイルを書く代わりに、ファミリ、理由、マトリクスを示して失敗します。
 
-Collapsed mode is not a downgrade: it is the same model, and it is the only way
-to get a *runnable* GGUF for those families. The round trip is bit-exact -
-`collapse` undoes the expert split, the matrix orientation and the tensor naming
-(see `tests/test_export_modes.py`) - so the exported dense model is the source
-checkpoint, not an approximation.
+collapsed モードはダウングレードではありません。同じモデルであり、それらのファミリで
+*実行可能な* GGUF を得る唯一の方法です。往復はビット厳密です。`collapse` は expert 分割、
+行列の向き、テンソル名を元に戻すため（`tests/test_export_modes.py` 参照）、
+エクスポートされた dense モデルは近似ではなく元のチェックポイントそのものです。
 
-What still cannot be exported at all, and why:
+それでも全くエクスポートできないものと、その理由:
 
-* **BERT** - the GGUF builds and loads, but llama.cpp's BERT graph is an
-  embedding encoder with no causal-LM head; `llama-cli`/`llama-perplexity`
-  cannot sample from it (use `llama-embedding`).
-* **T5** - llama.cpp only ships a T5 *encoder* path (`t5encoder`); there is no
-  decoder generation or perplexity binary, so the file is convertible but not
-  samplable.
-* **Any MoE form outside the Llama family** - no graph exists, so the honest
-  output is the collapsed dense model.
-* **Sources whose tokenizer llama.cpp does not recognise** - a synthetic
-  BPE pre-tokenizer (some `hf-internal-testing` fixtures) makes
-  `convert_hf_to_gguf.py` refuse the tokenizer before any tensor is written;
-  that is a checkpoint limitation, and the error names it.
+* **BERT** - GGUF はビルド・ロードできますが、llama.cpp の BERT グラフは
+  causal-LM ヘッドを持たない埋め込みエンコーダです。`llama-cli`/`llama-perplexity`
+  からサンプリングできません（`llama-embedding` を使ってください）。
+* **T5** - llama.cpp が提供するのは T5 の*エンコーダ*パス（`t5encoder`）だけで、
+  デコーダ生成や perplexity のバイナリがありません。変換はできてもサンプリングはできません。
+* **Llama ファミリ以外のあらゆる MoE 形式** - グラフが存在しないため、正直な
+  出力は collapsed な dense モデルです。
+* **llama.cpp がトークナイザを認識できないソース** - 合成 BPE の
+  pre-tokenizer（一部の `hf-internal-testing` フィクスチャ）では、テンソルが書かれる前に
+  `convert_hf_to_gguf.py` がトークナイザを拒否します。これはチェックポイント側の制約であり、
+  エラーにその旨が示されます。
 
-`export-gguf` orchestrates everything outside the repo:
+`export-gguf` はリポジトリ外のすべてをオーケストレーションします:
 
-| step | what it uses | where it lands |
+| step | 使うもの | 置き場所 |
 | --- | --- | --- |
-| Mixtral layout | `mixtral_hf` (this package) | `--mixtral-dir`, default `<scratch>/mixtral-hf/model` |
-| dense layout | `collapse` + `hf_native` (this package) | `--native-dir`, default `<scratch>/native-hf/model` |
-| converter | `convert_hf_to_gguf.py`, sparse-cloned llama.cpp | `<scratch>/llama.cpp` |
-| python deps | `uv venv` + `requirements-gguf.txt` (pinned, rewritten every run) | `tools/dense2moe/.venv-gguf` |
-| binaries | llama.cpp GitHub release, **pinned to build 12777**, CPU build for this OS/arch | `<scratch>/llama-<tag>` |
-| GGUF | llama.cpp converter (`--outtype f16`), optional `llama-quantize` | `--out` |
+| Mixtral レイアウト | `mixtral_hf`（本パッケージ） | `--mixtral-dir`、既定 `<scratch>/mixtral-hf/model` |
+| dense レイアウト | `collapse` + `hf_native`（本パッケージ） | `--native-dir`、既定 `<scratch>/native-hf/model` |
+| 変換器 | `convert_hf_to_gguf.py`、sparse clone した llama.cpp | `<scratch>/llama.cpp` |
+| Python 依存 | `uv venv` + `requirements-gguf.txt`（固定版、実行ごとに書き直し） | `tools/dense2moe/.venv-gguf` |
+| バイナリ | llama.cpp の GitHub リリース、**ビルド 12777 に固定**、この OS/arch 向け CPU ビルド | `<scratch>/llama-<tag>` |
+| GGUF | llama.cpp の変換器（`--outtype f16`）、任意で `llama-quantize` | `--out` |
 
-`<scratch>` is `%TEMP%/dense2moe-gguf` unless `--scratch` or `DENSE2MOE_GGUF_SCRATCH` says
-otherwise. Nothing is installed into the system Python.
+`<scratch>` は `--scratch` または `DENSE2MOE_GGUF_SCRATCH` で指定しない限り
+`%TEMP%/dense2moe-gguf` です。システムの Python には何もインストールしません。
 
-The release archive is CRC-checked before it is extracted (`verify_archive`: a corrupt or
-truncated zip names the file and the fix instead of surfacing as "llama-cli not found"),
-and a build number other than 12777 is reported as unpinned rather than silently accepted:
-newer llama.cpp builds may change GGUF metadata or CLI flags, so the pin is compared and
-the warning is carried into the result, the printed report and `--json`.
+リリースアーカイブは展開前に CRC チェックされます（`verify_archive`: 壊れた、または
+切り詰められた zip は「llama-cli が見つからない」として現れるのではなく、ファイル名と
+対処法を示します）。また 12777 以外のビルド番号は黙って受け入れず、ピン外として報告します。
+新しい llama.cpp ビルドは GGUF メタデータや CLI フラグを変える可能性があるため、ピンを比較し、
+警告を結果、表示レポート、`--json` に引き継ぎます。
 
-### Tensor mapping
+### テンソルのマッピング
 
-| converted (`convert`) | HF-Mixtral / llama.cpp |
+| 変換後（`convert`） | HF-Mixtral / llama.cpp |
 | --- | --- |
 | `<base>.mlp.experts.{e}.gate_proj.weight` | `model.layers.{i}.block_sparse_moe.experts.{e}.w1.weight` |
 | `<base>.mlp.experts.{e}.up_proj.weight` | `model.layers.{i}.block_sparse_moe.experts.{e}.w3.weight` |
 | `<base>.mlp.experts.{e}.down_proj.weight` | `model.layers.{i}.block_sparse_moe.experts.{e}.w2.weight` |
-| `<base>.mlp.gate.weight` (router) | `model.layers.{i}.block_sparse_moe.gate.weight` |
-| `<base>.self_attn.*`, `…layernorm`, `embed_tokens`, `norm`, `lm_head` | unchanged, prefix rewritten to `model.layers.{i}` |
+| `<base>.mlp.gate.weight`（router） | `model.layers.{i}.block_sparse_moe.gate.weight` |
+| `<base>.self_attn.*`、`…layernorm`、`embed_tokens`、`norm`、`lm_head` | 変更なし、プレフィックスを `model.layers.{i}` に書き換え |
 
-`config.json` becomes a real Mixtral config (`architectures: ["MixtralForCausalLM"]`,
-`num_local_experts`, `num_experts_per_tok`, `intermediate_size` = per-expert width). Tensors
-with no Mixtral equivalent (fused `c_attn`, Qwen3 `q_norm`, per-expert biases, a shared
-`down_proj.bias`) are **refused by name**, not silently dropped; `--drop-shared-bias` makes
-the drop explicit.
+`config.json` は本物の Mixtral 設定になります（`architectures: ["MixtralForCausalLM"]`、
+`num_local_experts`、`num_experts_per_tok`、`intermediate_size` = expert あたりの幅）。Mixtral に
+対応物がないテンソル（融合された `c_attn`、Qwen3 の `q_norm`、expert ごとの bias、共有される
+`down_proj.bias`）は黙って捨てず、**名前を挙げて拒否**します。`--drop-shared-bias` を指定すると
+その破棄が明示的になります。
 
-### Collapsed mode: the source layout comes back
+### collapsed モード: 元のレイアウトに戻す
 
-`collapse` runs the surgery backwards, per layer, streaming:
+`collapse` は surgery をレイヤごとに、ストリーミングで逆実行します:
 
-1. concatenate the E experts along the intermediate axis, in expert-id order;
-2. scatter the concatenation back through the recorded permutation
-   (`dense2moe.grouping_perm`, base64 uint32 - `contiguous` needs none,
-   `random` is reproducible from `seed + layer`, `norm` depends on the source
-   weights and is recorded at convert time);
-3. restore the biases (`gate`/`up` per expert, `down` shared once);
-4. undo the archmap transform (transpose / fuse) and the original names
-   (`dense2moe.mlp_sources`).
+1. E 個の expert を expert id 順に中間軸で連結します。
+2. 連結結果を記録された置換（`dense2moe.grouping_perm`、base64 uint32。`contiguous` は不要、
+   `random` は `seed + layer` から再現可能、`norm` は元の重みに依存し変換時に記録）に
+   従って戻します。
+3. bias を復元します（`gate`/`up` は expert ごと、`down` は 1 回だけ共有）。
+4. archmap 変換（転置 / 融合）と元の名前（`dense2moe.mlp_sources`）を元に戻します。
 
-The result is the source checkpoint, byte for byte. `tests/test_export_modes.py`
-asserts a max abs diff of exactly `0.0` for every family, grouping and dtype
-(F32/F16/BF16), i.e. the round trip is exact, not "close".
+結果は元のチェックポイントそのもので、バイト単位で一致します。`tests/test_export_modes.py`
+は全ファミリ、全グループ化、全 dtype（F32/F16/BF16）で最大絶対差がちょうど `0.0` であることを
+検証します。つまり往復は「近い」のではなく厳密です。
 
-| family | written back as | llama.cpp handler |
+| ファミリ | 書き戻し先 | llama.cpp ハンドラ |
 | --- | --- | --- |
 | llama / qwen / mistral / gemma | `model.layers.N.mlp.gate_proj/up_proj/down_proj` | `LlamaModel` (`arch=llama`) |
-| phi3 | `model.layers.N.mlp.gate_up_proj` (fused `[2I,H]`) + `down_proj` | `Phi3ForCausalLM` |
-| gpt2 | `h.N.mlp.c_fc/c_proj` (Conv1D `[in,out]`, both spellings accepted) | `GPT2LMHeadModel` |
+| phi3 | `model.layers.N.mlp.gate_up_proj`（融合 `[2I,H]`）+ `down_proj` | `Phi3ForCausalLM` |
+| gpt2 | `h.N.mlp.c_fc/c_proj`（Conv1D `[in,out]`、両方の表記を受け付け） | `GPT2LMHeadModel` |
 | falcon / bloom | `transformer.h.N.mlp.dense_h_to_4h/dense_4h_to_h` | `FalconForCausalLM` / `BloomForCausalLM` |
 | mpt | `transformer.blocks.N.ffn.up_proj/down_proj` | `MPTForCausalLM` |
-| bert | `bert.encoder.layer.N.intermediate.dense/output.dense` | `BertModel` (embeddings) |
-| t5 | `{encoder,decoder}.block.N.layer.M.DenseReluDense.wi_0/wi_1/wo` | `T5ForConditionalGeneration` (encoder) |
+| bert | `bert.encoder.layer.N.intermediate.dense/output.dense` | `BertModel`（埋め込み） |
+| t5 | `{encoder,decoder}.block.N.layer.M.DenseReluDense.wi_0/wi_1/wo` | `T5ForConditionalGeneration`（エンコーダ） |
 | gpt_neox | `.layers.N.mlp.up_proj/down_proj` | `GPTNeoXForCausalLM` |
 
-`config.json` is the source config with the MoE keys removed and
-`intermediate_size` restored to the dense width; `model_type`/`architectures`
-stay consistent with the tensors, because the converter dispatches on them.
-Non-weight buffers (GPT-2/Falcon `.attn.bias` causal masks) are dropped with a
-warning: transformers regenerates them and llama.cpp's converter rejects them.
+`config.json` は元の設定から MoE キーを除き、`intermediate_size` を dense の幅に戻したものです。
+`model_type`/`architectures` はテンソルと整合したままです。変換器はそれらでディスパッチするためです。
+非重みバッファ（GPT-2/Falcon の `.attn.bias` 因果マスク）は警告付きで破棄します。
+transformers が再生成し、llama.cpp の変換器はそれらを拒否するためです。
 
-Orientation is resolved per layer from the up/down shapes plus the config hidden
-size, because HF stores Falcon/BERT/T5 projections as `nn.Linear` (`[I,H]`)
-while older Conv1D-style checkpoints with the same names store `[H,I]`. The
-resolved value is recorded in `dense2moe.mlp_orientation`, so the inverse write
-cannot guess differently from the forward read.
+向きは up/down の形状と設定の hidden size からレイヤごとに解決します。HF は Falcon/BERT/T5 の
+射影を `nn.Linear`（`[I,H]`）として保存しますが、同じ名前の古い Conv1D 形式の
+チェックポイントは `[H,I]` で保存するためです。解決された値は `dense2moe.mlp_orientation` に
+記録されるので、逆変換が順変換と違う推測をすることはありません。
 
-### Asserting perplexity
+### perplexity の検証
 
-`gguf-check` uses `llama-completion -no-cnv` for raw text (`llama-cli` enters a
-chat REPL in b12777 and interleaves template markers with the output), keeps
-`llama-perplexity`, and can now fail on drift:
+`gguf-check` は生テキストに `llama-completion -no-cnv` を使い（`llama-cli` は b12777 で
+チャット REPL に入り、テンプレートマーカーを出力に混ぜてしまうため）、`llama-perplexity` を
+維持し、さらにドリフトで失敗させることができます:
 
 ```powershell
 python -m dense2moe gguf-check --gguf .\gpt2.gguf --expect-ppl 29.4 --ppl-tol 0.02
 ```
 
-Exit code is `1` when generation fails, PPL is not finite, or the measured PPL
-is outside `--expect-ppl +/- --ppl-tol`. That is what makes a collapsed export a
-real test of the surgery: a wrong inverse shows up as a PPL jump, not as a
-"loaded fine".
+生成に失敗した場合、PPL が有限でない場合、または実測 PPL が
+`--expect-ppl +/- --ppl-tol` の外にある場合、終了コードは `1` です。これにより collapsed
+エクスポートは surgery の本物のテストになります。逆変換が誤っていれば PPL の跳ねとして現れ、
+「ロードはできた」では済みません。
 
-### Why `--expert-scale`
+### `--expert-scale` が必要な理由
 
-Mixtral runtimes renormalise the router so the selected weights sum to 1. With an all-ones
-router and `k == E` that is `1/E` per expert, so llama.cpp computes the *average* of the
-experts while the conversion invariant is their *sum*. `--expert-scale auto` multiplies each
-expert `w2` by `E` in float32 when `config.dense2moe.exact_reconstruction.holds` is true, and
-does nothing otherwise:
+Mixtral のランタイムは router を再正規化し、選択された重みの和が 1 になるようにします。
+全 1 の router で `k == E` の場合、これは expert あたり `1/E` になるため、llama.cpp は
+expert の*平均*を計算しますが、変換の不変条件は expert の*和*です。`--expert-scale auto` は
+`config.dense2moe.exact_reconstruction.holds` が真のとき、各 expert の `w2` を float32 で `E` 倍し、
+それ以外では何もしません:
 
 ```text
 SmolLM2-135M-Instruct, E=4, k=4, ones router, f16 GGUF, ctx 128
@@ -450,29 +437,31 @@ SmolLM2-135M-Instruct, E=4, k=4, ones router, f16 GGUF, ctx 128
   converted, --expert-scale auto    PPL 19.1520     (matches dense to f16 rounding)
 ```
 
-Both converted files report `arch = llama`, `n_expert = 4`, `n_expert_used = 4`. Omitting the
-flag keeps weights bit-identical to `convert`; pass it when the target engine normalises
-router weights, which llama.cpp, HF `MixtralSparseMoeBlock` and vLLM all do.
+両方の変換済みファイルは `arch = llama`、`n_expert = 4`、`n_expert_used = 4` を報告します。
+フラグを省略すると重みは `convert` とビット一致のままです。router 重みを正規化する
+ターゲットエンジン（llama.cpp、HF の `MixtralSparseMoeBlock`、vLLM はいずれも正規化します）に
+対してはこのフラグを渡してください。
 
-### Environment
+### 環境変数
 
-| variable | meaning |
+| 変数 | 意味 |
 | --- | --- |
-| `DENSE2MOE_LLAMACPP` | existing llama.cpp bin dir (or `llama-cli` path), skips the download |
-| `DENSE2MOE_GGUF_SCRATCH` | scratch root (default `%TEMP%/dense2moe-gguf`) |
-| `DENSE2MOE_GGUF_SRC` | existing llama.cpp checkout with `convert_hf_to_gguf.py` |
-| `DENSE2MOE_GGUF_PYTHON` | python.exe of a prepared venv, skips `uv` |
-| `DENSE2MOE_GGUF_NO_NET` | `1` = never download; fail with the missing piece instead |
+| `DENSE2MOE_LLAMACPP` | 既存の llama.cpp bin ディレクトリ（または `llama-cli` のパス）。ダウンロードを省略 |
+| `DENSE2MOE_GGUF_SCRATCH` | scratch ルート（既定 `%TEMP%/dense2moe-gguf`） |
+| `DENSE2MOE_GGUF_SRC` | `convert_hf_to_gguf.py` を含む既存の llama.cpp チェックアウト |
+| `DENSE2MOE_GGUF_PYTHON` | 準備済み venv の python.exe。`uv` を省略 |
+| `DENSE2MOE_GGUF_NO_NET` | `1` = ダウンロードしない。不足している要素を示して失敗 |
 
-The export venv is described by `tools/dense2moe/requirements-gguf.txt` (written by `ensure_venv`, pinned to `gguf==0.19.0`, `transformers==5.24.1`, `torch==2.15.0` and the rest); `uv pip install -r` on that file recreates it without the exporter.
+エクスポート用 venv は `tools/dense2moe/requirements-gguf.txt` で記述されます（`ensure_venv` が書き出し、
+`gguf==0.19.0`、`transformers==5.24.1`、`torch==2.15.0` などに固定）。そのファイルに対する
+`uv pip install -r` で、エクスポーターなしで venv を再作成できます。
+## 学習（`train`）— `squeeze` 後の品質回復
 
-## Training (`train`) — recovering quality after `squeeze`
-
-`oracle` measures the error floor and `fit` solves the router in closed form. Neither can
-recover quality once `squeeze` cuts `k`: that needs gradients through the real expert
-outputs. `train.py` is that step. It is **torch-only** (the rest of the package stays
-numpy-only) and layer-local: training layer N reads one layer's experts plus cached hidden
-states, never the whole model.
+`oracle` は誤差下限を測り、`fit` は router を閉形式で解きます。しかし `squeeze` が `k` を削った後で
+品質を回復することは、どちらにもできません。それには実際の expert 出力を通した勾配が必要です。
+`train.py` がそのステップです。**torch 専用**（パッケージの残りは numpy のみのまま）で、
+レイヤローカルです。レイヤ N の学習はそのレイヤの expert とキャッシュ済み hidden
+states だけを読み、モデル全体は読みません。
 
 ```powershell
 # CPU torch (the only extra dependency)
@@ -490,13 +479,13 @@ python -m dense2moe.train --dir .\my_moe -k 2 --hidden-dir .\acts --layers 0 `
 python -m dense2moe.train --dir .\my_moe -k 2 --hidden-dir .\acts --mode router+scale
 ```
 
-| mode | what trains | when |
+| mode | 学習するもの | 使う場面 |
 | --- | --- | --- |
-| `router` (default) | `mlp.gate.weight` (+ optional per-expert scales) | cheap pass after `squeeze`; experts frozen, any `k < E` |
-| `router+scale` | output scales (LS warm start) then router | when the expert *mix* is slightly off, not the experts |
-| `experts` | router + expert weights | real quality recovery; gradient accumulation, clipping, cosine LR |
+| `router`（既定） | `mlp.gate.weight`（+ 任意で expert ごとのスケール） | `squeeze` 後の安価なパス。expert は凍結、任意の `k < E` |
+| `router+scale` | まず出力スケール（LS ウォームスタート）、次に router | expert 自体ではなく expert の*混合*がわずかにずれている場合 |
+| `experts` | router + expert 重み | 実際の品質回復。勾配蓄積、クリッピング、コサイン LR |
 
-Loss (all modes):
+損失（全モード）:
 
 ```
 L = ce_weight * CE(q || softmax(logits))
@@ -505,165 +494,163 @@ L = ce_weight * CE(q || softmax(logits))
   + z_weight  * mean(logsumexp(logits)^2)     # z-loss, keeps logits from drifting
 ```
 
-`q` is the expert-selection distribution from **greedy matching pursuit** over the real
-expert outputs (pick the expert that removes most residual, repeat `k` times) — the cheap
-cousin of `oracle`'s exhaustive `C(E,k)` search. `y_dense` is the dense teacher's FFN output,
-reassembled from the experts exactly like `prove` does.
+`q` は実際の expert 出力に対する**貪欲マッチング追跡**（残余を最も減らす expert を選び、
+`k` 回繰り返す）から得られる expert 選択分布で、`oracle` の網羅的 `C(E,k)` 探索の
+安価な従兄弟です。`y_dense` は dense 教師の FFN 出力で、`prove` とまったく同じ方法で
+expert から再構成します。
 
-**The exact-reconstruction invariant is enforced.** At step 0 with `k = E` the model must
-reproduce the dense FFN within `1e-5`; otherwise training refuses to start (pass
-`--allow-nonidentity` to override). This is checked in float64 on a small slice, before the
-first optimizer step, and covered by a test. It is what guarantees a `router` run cannot
-silently start from a broken model.
+**厳密再構成の不変条件は強制されます。** ステップ 0 で `k = E` のとき、モデルは dense FFN を
+`1e-5` 以内で再現しなければならず、そうでなければ学習は開始を拒否します（`--allow-nonidentity` で
+上書き可能）。これは最初のオプティマイザステップ前に小さなスライスで float64 により検査され、
+テストでもカバーされています。これにより `router` 実行が壊れたモデルから黙って始まることは
+ありません。
 
-Routing uses `--route-norm sum-k` by default: `w_e = softmax(top-k logits)_e * k`, so
-`sum_e w_e = k`. At `k = E` with the converted all-ones router this is exactly 1.0 per
-expert, which is the documented exact state. `--route-norm softmax` gives the HF Mixtral
-convention (weights sum to 1) and is *not* exact at `k = E`.
+ルーティングは既定で `--route-norm sum-k` を使います。`w_e = softmax(top-k logits)_e * k` なので
+`sum_e w_e = k` です。`k = E` で変換済みの全 1 router を使う場合、これは expert あたり
+ちょうど 1.0 となり、ドキュメント記載の厳密な状態になります。`--route-norm softmax` は
+HF Mixtral の慣習（重みの和が 1）を与え、`k = E` では*厳密ではありません*。
 
-### Data
+### データ
 
-* `--hidden-dir DIR` — per-layer `layerN.npy` / `layerN.npz` (key `h`), the same convention
-  as `auto`. **Recommended**: these are real layer inputs.
-* `--hidden FILE` — one array for the single layer being trained.
-* `--tokens FILE.npy` — pre-tokenized ids, turned into hidden states with the checkpoint's
-  embedding matrix. **Embedding proxy**: a token's input embedding stands in for the layer's
-  MLP input, so it is a warm start / smoke test, not a substitute for cached activations
-  (a warning is printed).
-* `--text-corpus FILE.txt` — text -> ids with `tokenizer_lite.py`, a pure-Python
-  `tokenizer.json` reader (BPE + Unigram, Metaspace/ByteLevel, added tokens). It ignores the
-  normalizer and approximates the ByteLevel pre-tokenizer regex, so counts are close but not
-  identical to the reference tokenizer; then the same embedding proxy applies. For exact
-  work use `--tokens` produced by the real tokenizer.
+* `--hidden-dir DIR` — レイヤごとの `layerN.npy` / `layerN.npz`（キー `h`）。`auto` と同じ規約です。
+  **推奨**: これらは実際のレイヤ入力です。
+* `--hidden FILE` — 学習対象の単一レイヤ用の 1 つの配列。
+* `--tokens FILE.npy` — 事前トークン化済みの id。チェックポイントの埋め込み行列で hidden states に
+  変換します。**埋め込みプロキシ**: トークンの入力埋め込みをそのレイヤの MLP 入力の代わりに
+  するため、ウォームスタート / スモークテストであり、キャッシュ済み活性値の代替ではありません
+  （警告が表示されます）。
+* `--text-corpus FILE.txt` — `tokenizer_lite.py`（純 Python の `tokenizer.json` リーダー。
+  BPE + Unigram、Metaspace/ByteLevel、追加トークン対応）でテキストを id に変換します。normalizer は
+  無視し、ByteLevel pre-tokenizer の正規表現を近似するため、カウントは参照トークナイザに近いものの
+  同一ではありません。その後は同じ埋め込みプロキシが適用されます。厳密な作業には実際の
+  トークナイザで生成した `--tokens` を使ってください。
 
-### Outputs
+### 出力
 
-`--out` (default `fmoe_train.pt`) is a `torch.save` checkpoint with model + optimizer state,
-step, history and per-layer geometry, so `--resume` continues exactly and
-`load_model_from_checkpoint()` rebuilds a model without the source directory.
-`--export-dir DIR` writes `fmoe_trained.layerN.safetensors` — only the trained tensors,
-under their original HF names — plus `fmoe_train.layerN.json` (mode, k, scales, route
-convention). Per-expert scales are folded into `down_proj` (exact: it is the last linear
-layer) so the runtime needs no extra convention. A trained router bias cannot be stored in
-`mlp.gate.weight`; export drops it and says so. `--full` trains every layer jointly and
-refuses when the estimated footprint exceeds `--max-bytes` (default 8 GiB), telling you to
-use `--layers` instead.
+`--out`（既定 `fmoe_train.pt`）はモデル + オプティマイザ状態、ステップ、履歴、レイヤごとの形状を
+含む `torch.save` チェックポイントなので、`--resume` で正確に継続でき、
+`load_model_from_checkpoint()` はソースディレクトリなしでモデルを再構築します。
+`--export-dir DIR` は `fmoe_trained.layerN.safetensors`（学習したテンソルのみ、元の HF 名で）と
+`fmoe_train.layerN.json`（mode、k、scales、route 規約）を書き出します。expert ごとのスケールは
+`down_proj` に畳み込まれ（最後の線形層なので厳密）、ランタイムに余分な規約は不要です。
+学習された router bias は `mlp.gate.weight` に格納できないため、エクスポートはそれを破棄し、
+その旨を表示します。`--full` は全レイヤを同時に学習し、推定フットプリントが `--max-bytes`
+（既定 8 GiB）を超える場合は `--layers` を使うよう促して拒否します。
 
-## What the surgery does
+## 変換（surgery）が行うこと
 
-For every layer `i` with intermediate width `I` and hidden width `H`:
+中間幅 `I`、hidden 幅 `H` を持つ各レイヤ `i` について:
 
-| dense tensor | shape | becomes |
+| dense テンソル | 形状 | 変換後 |
 | --- | --- | --- |
-| `model.layers.{i}.mlp.gate_proj.weight` (optional) | `[I, H]` | `mlp.experts.{e}.gate_proj.weight` `[I/E, H]` × E |
+| `model.layers.{i}.mlp.gate_proj.weight`（任意） | `[I, H]` | `mlp.experts.{e}.gate_proj.weight` `[I/E, H]` × E |
 | `model.layers.{i}.mlp.up_proj.weight` | `[I, H]` | `mlp.experts.{e}.up_proj.weight` `[I/E, H]` × E |
 | `model.layers.{i}.mlp.down_proj.weight` | `[H, I]` | `mlp.experts.{e}.down_proj.weight` `[H, I/E]` × E |
-| *(none)* | | `mlp.gate.weight` (router) `[E, H]` |
-| `.bias` on gate/up | `[I]` | per-expert `[I/E]` |
-| `.bias` on down | `[H]` | **kept once**, unchanged name (see limitations) |
+| *(なし)* | | `mlp.gate.weight`（router）`[E, H]` |
+| gate/up の `.bias` | `[I]` | expert ごとの `[I/E]` |
+| down の `.bias` | `[H]` | **1 回だけ保持**、名前は変更なし（制限事項参照） |
 
-Everything else — attention, norms, embeddings, `lm_head` — is copied byte-for-byte.
-`I` must be divisible by `E`; otherwise the tool refuses with the list of valid `E` values.
+それ以外（attention、norm、埋め込み、`lm_head`）はバイト単位でコピーされます。
+`I` は `E` で割り切れる必要があり、そうでなければ有効な `E` の一覧を示してツールが拒否します。
 
-Output layout is the standard HF Mixtral layout (`model.layers.{i}.mlp.experts.{e}.*` +
-`model.layers.{i}.mlp.gate.weight`), one or more `model-XXXXX-of-YYYYY.safetensors` shards,
-`model.safetensors.index.json`, a rewritten `config.json`, and copied tokenizer sidecars.
+出力レイアウトは標準の HF Mixtral レイアウト（`model.layers.{i}.mlp.experts.{e}.*` +
+`model.layers.{i}.mlp.gate.weight`）、1 つ以上の `model-XXXXX-of-YYYYY.safetensors` シャード、
+`model.safetensors.index.json`、書き換えられた `config.json`、コピーされたトークナイザの
+サイドカーです。
 
-`config.json` gets `num_local_experts=E`, `num_experts_per_tok=k`,
-`architectures=["MixtralForCausalLM"]` (override with `--out-arch`), `intermediate_size = I/E`
-(per-expert width — HF's Mixtral convention), plus a `dense2moe` block recording the source
-model, `E`, `k`, grouping, seed, router mode/scale, the original dense `intermediate_size`,
-whether exact reconstruction holds, and a UTC timestamp.
+`config.json` には `num_local_experts=E`、`num_experts_per_tok=k`、
+`architectures=["MixtralForCausalLM"]`（`--out-arch` で上書き可能）、`intermediate_size = I/E`
+（expert あたりの幅。HF Mixtral の慣習）が入り、さらに `dense2moe` ブロックとして元の
+モデル、`E`、`k`、grouping、seed、router モード/スケール、元の dense `intermediate_size`、
+厳密再構成が成立するかどうか、UTC タイムスタンプが記録されます。
 
-## Architecture adapters
+## アーキテクチャアダプタ
 
-`convert` recognises the MLP naming convention from the **tensor names** (config `model_type`
-is only a cross-check: a contradiction prints a warning, tensor names win). `--arch auto`
-(the default) detects it and prints the result; `--arch <name>` forces a convention.
-`archmap.py` is a pure view/transform layer: it only transposes or splits rows, never rescales
-or reorders values.
+`convert` は MLP の命名規約を**テンソル名**から認識します（設定の `model_type` は
+クロスチェックのみで、矛盾があれば警告を表示し、テンソル名が優先されます）。`--arch auto`
+（既定）はそれを検出して結果を表示し、`--arch <name>` は規約を強制します。
+`archmap.py` は純粋なビュー/変換レイヤで、行の転置や分割だけを行い、値の再スケールや
+並べ替えは決して行いません。
 
-| `--arch` | tensor names | canonical mapping |
+| `--arch` | テンソル名 | 正規マッピング |
 | --- | --- | --- |
-| `llama` | `*.layers.N.mlp.{gate,up,down}_proj` | identity (swiglu) |
-| `updown` | `*.layers.N.mlp.{up,down}_proj` | identity, activation from config |
-| `phi3` | `*.layers.N.mlp.gate_up_proj` `[2I,H]` | split rows: `[:I]` gate, `[I:]` up |
-| `gpt2` | `transformer.h.N.mlp.{c_fc,c_proj}` | Conv1D transpose: `[H,I]→up`, `[I,H]→down` |
-| `falcon` | `*.mlp.{dense_h_to_4h,dense_4h_to_h}` | transpose both (also bloom) |
-| `mpt` | `transformer.blocks.N.ffn.{up,down}_proj` | alias, no transpose |
-| `bert` | `*.encoder.layer.N.{intermediate,output}.dense` | transpose both; encoder-only |
-| `t5` | `*.block.N.layer.M.DenseReluDense.{wi_0,wi_1,wo}` | transpose all; gated GELU |
+| `llama` | `*.layers.N.mlp.{gate,up,down}_proj` | 恒等（swiglu） |
+| `updown` | `*.layers.N.mlp.{up,down}_proj` | 恒等、活性化は設定から |
+| `phi3` | `*.layers.N.mlp.gate_up_proj` `[2I,H]` | 行分割: `[:I]` が gate、`[I:]` が up |
+| `gpt2` | `transformer.h.N.mlp.{c_fc,c_proj}` | Conv1D 転置: `[H,I]→up`、`[I,H]→down` |
+| `falcon` | `*.mlp.{dense_h_to_4h,dense_4h_to_h}` | 両方転置（bloom も同様） |
+| `mpt` | `transformer.blocks.N.ffn.{up,down}_proj` | エイリアス、転置なし |
+| `bert` | `*.encoder.layer.N.{intermediate,output}.dense` | 両方転置。エンコーダのみ |
+| `t5` | `*.block.N.layer.M.DenseReluDense.{wi_0,wi_1,wo}` | すべて転置。ゲート付き GELU |
 
-Dropped/renamed bias rules: gate/up biases are split with their weights; a down bias is written
-once as `{base}.mlp.down_proj.bias` and must be added **after** the expert sum.
-If two layers use different conventions, or one layer matches several, the conversion fails
-with the offending layer indices instead of guessing. `python examples/probe_archs.py` builds a
-synthetic checkpoint for each of the nine real-world conventions above and expects 9/9 PASS.
+破棄/改名の bias ルール: gate/up の bias は重みとともに分割します。down の bias は
+`{base}.mlp.down_proj.bias` として 1 回だけ書き出し、expert の和の**後**に加える必要があります。
+2 つのレイヤが異なる規約を使う場合、または 1 つのレイヤが複数に一致する場合、変換は推測せずに
+該当レイヤのインデックスを示して失敗します。`python examples/probe_archs.py` は上記 9 つの
+実世界の規約それぞれについて合成チェックポイントを構築し、9/9 PASS を期待します。
 
-Limits: encoder-only checkpoints (BERT) have no causal-LM head; the tool converts their FFN
-weights but does not add a head. The runtime artifact is still the Mixtral expert/router layout
-(with the source base prefix, e.g. `transformer.h.0.mlp.experts.*`). Every stage-2 command
-that reads a converted model (`verify`, `oracle`, `auto`, `place`, `pack`, `prove`) discovers
-the layer base from the tensor names via `layers.py`, so it works regardless of which adapter
-produced the checkpoint; `model.layers.N` is only the default llama-family shape. No GGUF
-support.
+制限: エンコーダ専用のチェックポイント（BERT）には causal-LM ヘッドがありません。ツールは
+FFN 重みを変換しますが、ヘッドは追加しません。ランタイム成果物は依然として Mixtral の
+expert/router レイアウトです（ソースのベースプレフィックス付き、例: `transformer.h.0.mlp.experts.*`）。
+変換済みモデルを読むすべての stage-2 コマンド（`verify`、`oracle`、`auto`、`place`、`pack`、`prove`）は
+`layers.py` 経由でテンソル名からレイヤのベースを検出するため、どのアダプタがチェックポイントを
+生成したかに関係なく動作します。`model.layers.N` は llama ファミリの既定形状にすぎません。
+GGUF サポートはありません。
 
-## Why the sum of experts equals the dense FFN
+## expert の和が dense FFN と等しくなる理由
 
-SwiGLU FFN, with `act` applied element-wise to the intermediate vector:
+SwiGLU FFN で、`act` が中間ベクトルに要素ごとに適用されるとします:
 
 ```
 FFN(h) = W_down · ( act(W_gate · h) ⊙ (W_up · h) )
 ```
 
-`W_down` has `I` columns and `W_gate`/`W_up` have `I` rows. Pick **any** partition
-`{S_1 … S_E}` of the `I` intermediate indices and let `W_down^e = W_down[:, S_e]`,
-`W_gate^e = W_gate[S_e, :]`, `W_up^e = W_up[S_e, :]`. Because `act` and `⊙` are
-element-wise, the sum over experts keeps every term exactly once:
+`W_down` は `I` 列、`W_gate`/`W_up` は `I` 行を持ちます。`I` 個の中間インデックスの**任意の**分割
+`{S_1 … S_E}` を取り、`W_down^e = W_down[:, S_e]`、`W_gate^e = W_gate[S_e, :]`、
+`W_up^e = W_up[S_e, :]` とします。`act` と `⊙` は要素ごとなので、expert にわたる和は
+すべての項をちょうど 1 回ずつ保ちます:
 
 ```
 Σ_e W_down^e · ( act(W_gate^e · h) ⊙ (W_up^e · h) )  =  FFN(h)
 ```
 
-This holds for contiguous chunks, for a seeded random permutation, and for a
-norm-sorted ordering — a permutation is still a partition. The tests prove it numerically
-(`max abs diff < 1e-5` on float32, and also for BF16-preserved weights).
+これは連続チャンクでも、シード付きランダム置換でも、norm で並べた順序でも成立します。
+置換もまた分割だからです。テストはこれを数値的に証明します（float32 で `max abs diff < 1e-5`、
+BF16 保存の重みでも同様）。
+**これを厳密にする注意点:** router は全 expert に対して重み `1.0` を寄与しなければならず、
+softmax の再正規化が起きてはならず、かつ `k = E` である必要があります。`--router-mode none` が
+書き出すのはその状態（全 1 の `[E, H]` router）で、`--exact` は `k = E` 付きの
+`--router-mode none` の省略形です。
 
-**Caveat that makes it exact:** the router must contribute weight `1.0` for every expert and
-no softmax renormalisation may happen, and `k = E`. That is what
-`--router-mode none` writes (an all-ones `[E, H]` router), and `--exact` is shorthand for
-`--router-mode none` with `k = E`.
+`--router-mode none` と一緒に `--router-scale` を渡した場合、スケールされた重みは不変条件を
+壊すため、その値は（警告付きで）無視されます。実際の推論は `softmax` + top-k を使うので、
+上記の ones-router 構成を使わない限り、変換後のモデルは*機能的に類似*しているだけで同一では
+ありません。その構成はまさに、分割をエンドツーエンドで検証できるようにするために存在します。
 
-If you pass `--router-scale` together with `--router-mode none`, the value is ignored (with a
-warning) because scaled weights would break the invariant. Real inference uses
-`softmax` + top-k, so the converted model is *functionally similar*, not identical, unless
-you use the ones-router configuration above — that configuration exists precisely so the
-partition can be validated end-to-end.
+### グループ化戦略
 
-### Grouping strategies
-
-| `--grouping` | meaning | needs tensor data |
+| `--grouping` | 意味 | テンソルデータが必要か |
 | --- | --- | --- |
-| `contiguous` | expert `e` takes rows `[e·I/E, (e+1)·I/E)` | no |
-| `norm` | sort intermediate units by the L2 norm of the matching `gate_proj` (else `up_proj`) row, then chunk; keeps "important" units spread across experts | yes (one extra read of one tensor per layer) |
-| `random` | seeded permutation per layer (`--seed + layer`) | no |
+| `contiguous` | expert `e` が行 `[e·I/E, (e+1)·I/E)` を取る | いいえ |
+| `norm` | 中間ユニットを対応する `gate_proj`（なければ `up_proj`）行の L2 ノルムで並べ替えてからチャンク化。「重要」なユニットを expert 間に分散させる | はい（レイヤごとに 1 テンソルを余分に 1 回読む） |
+| `random` | レイヤごとのシード付き置換（`--seed + layer`） | いいえ |
 
-All three are exact partitions. `--seed` makes `random` grouping and `random` router init
-reproducible.
+3 つとも厳密な分割です。`--seed` は `random` グループ化と `random` router 初期化を
+再現可能にします。
 
-### Router modes
+### router モード
 
-| `--router-mode` | tensor content |
+| `--router-mode` | テンソルの中身 |
 | --- | --- |
-| `uniform` (default) | constant `scale/E` (softmax over experts is uniform) |
-| `random` | `scale · N(0, 1/√H)`, seeded |
-| `importance` | per-expert mean of unit norms, normalised to mean 1, broadcast over `H`, times `scale` |
-| `none` | exact ones (scale ignored) — the reconstruction-checking path |
+| `uniform`（既定） | 定数 `scale/E`（expert 上の softmax が一様になる） |
+| `random` | `scale · N(0, 1/√H)`、シード付き |
+| `importance` | expert ごとの単位ノルム平均を平均 1 に正規化し、`H` にブロードキャストして `scale` を掛けたもの |
+| `none` | 厳密な全 1（scale は無視）— 再構成検証用のパス |
 
-Routers are always written as `float32` (`[E, H]`, `E·H` params per layer); they are tiny and
-the safest thing to load.
+router は常に `float32`（`[E, H]`、レイヤあたり `E·H` パラメータ）で書き出されます。小さく、
+ロードするのに最も安全だからです。
 
-## Parameter math (`estimate`)
+## パラメータ計算（`estimate`）
 
 ```
 attention   = L · ( H·d_q + 2·H·d_kv + d_q·H )      d_q = heads·head_dim, d_kv = kv_heads·head_dim
@@ -673,224 +660,226 @@ norms       = (2·L + 1)·H
 router      = L·E·H
 ```
 
-MoE conversion does not change any of the first four. Therefore:
+MoE 変換は最初の 4 つを変えません。したがって:
 
 ```
 total   = attention + mlp + embeddings + norms            (invariant, + router)
 active  = attention + embeddings + norms + router + (k/E)·mlp
 ```
 
-**The floor is the dense remainder.** As `k/E → 0`, `active → attention + embeddings + norms`.
-If the target active count is below that, no `E`/`k` can reach it; `estimate` says so and
-prints the floor (best case `k=1` at the largest usable `E`). If *attention alone* exceeds the
-target, no MoE surgery can help at all: attention must be sparsified or factorized
-(GQA/MQA, low-rank, block-sparse) before the target becomes reachable.
+**下限は dense の残りです。** `k/E → 0` とすると `active → attention + embeddings + norms` に
+なります。目標の有効パラメータ数がこれを下回る場合、どんな `E`/`k` でも到達できません。`estimate` は
+その旨を表示し、下限を示します（最良ケースは使用可能な最大 `E` での `k=1`）。*attention だけ*が
+目標を超える場合、MoE の surgery ではまったく助けになりません。目標に到達する前に attention を
+スパース化または分解（GQA/MQA、低ランク、ブロック疎）する必要があります。
 
-### Worked example: the 27B-ish Llama config
+### 計算例: 27B 相当の Llama 構成
 
-`examples/27b/config.json`: hidden 5120, 64 layers, intermediate 13824, 40 heads, 8 KV heads,
-vocab 256000, untied.
+`examples/27b/config.json`: hidden 5120、64 レイヤ、intermediate 13824、40 ヘッド、8 KV ヘッド、
+語彙 256000、untied。
 
-| bucket | params |
+| 区分 | パラメータ数 |
 | --- | --- |
-| attention | 62,914,560 × 64 = **4,026,531,840** (19.90%) |
-| mlp | 212,336,640 × 64 = **13,589,544,960** (67.15%) |
-| embeddings | 256000·5120·2 = **2,621,440,000** (12.95%) |
+| attention | 62,914,560 × 64 = **4,026,531,840**（19.90%） |
+| mlp | 212,336,640 × 64 = **13,589,544,960**（67.15%） |
+| embeddings | 256000·5120·2 = **2,621,440,000**（12.95%） |
 | norms | 129·5120 = **660,480** |
-| **total** | **20,238,177,280** (20.24 B) |
-| dense remainder | **6,648,632,320** (6.65 B) |
+| **合計** | **20,238,177,280**（20.24 B） |
+| dense の残り | **6,648,632,320**（6.65 B） |
 
-`--target-active 3B` → **unreachable**: attention alone is 4.03 B, and the dense remainder is
-6.65 B. Best `k=1` floor at `E=64` is 6,881,940,480 (6.88 B). To hit 3 B you would need to
-sparsify attention *and* embeddings — out of scope for this tool, and `estimate` says so
-instead of pretending.
+`--target-active 3B` → **到達不能**: attention だけで 4.03 B あり、dense の残りは 6.65 B です。
+`E=64` での最良の `k=1` 下限は 6,881,940,480（6.88 B）です。3 B を達成するには attention *と*
+embeddings の両方をスパース化する必要があり、このツールの範囲外です。`estimate` はごまかさずに
+その旨を表示します。
 
-`--target-total 27B` is also unreachable, for a different reason: total parameters are
-invariant under MoE conversion. `estimate` reports the multiplier you would need
-(≈1.33×, e.g. intermediate_size ≈18,432 or ≈85 layers) rather than inventing a number.
+`--target-total 27B` も別の理由で到達不能です。総パラメータ数は MoE 変換で不変だからです。
+`estimate` は数値をでっち上げる代わりに、必要となる倍率（≈1.33×、たとえば intermediate_size
+≈18,432 または ≈85 レイヤ）を報告します。
 
-## Streaming and output safety
+## ストリーミングと出力の安全性
 
-* One input tensor and one output shard buffer are live at a time; input tensors are read
-  with `seek`/`read` from their own shard (no mmap of the whole model).
-* Output shards are packed greedily to `--shard-size-mb` (default 1024) and renamed at the
-  end so `model-XXXXX-of-YYYYY` always states the true shard count.
-* `--out` must be new or empty. With `--force`, existing `*.safetensors`/`*.json` in the
-  output directory are deleted (and reported) before writing; nothing else is touched.
-* `--dtype preserve` (default) keeps each tensor's source dtype (`F32`, `F16`, `BF16`).
-  BF16 is decoded to float32 for slicing and re-encoded with round-to-nearest-even, so
-  splitting is bit-exact for bf16-representable values and never silently widens the file.
-* `--dry-run` computes the plan, geometry, and output size without writing.
-* Progress lines (`[dense2moe] ...` and `[warn] ...`) go to **stderr**, so stdout stays
-  machine-parseable; `DENSE2MOE_QUIET=1` silences them.
+* 同時に生きているのは入力テンソル 1 つと出力シャードバッファ 1 つだけです。入力テンソルは
+  それぞれのシャードから `seek`/`read` で読まれます（モデル全体の mmap はしません）。
+* 出力シャードは `--shard-size-mb`（既定 1024）まで貪欲に詰められ、最後にリネームされるので、
+  `model-XXXXX-of-YYYYY` は常に真のシャード数を示します。
+* `--out` は新規または空である必要があります。`--force` を付けると、出力ディレクトリ内の既存の
+  `*.safetensors`/`*.json` が書き込み前に削除され（その旨が報告されます）、それ以外には
+  触れません。
+* `--dtype preserve`（既定）は各テンソルの元の dtype（`F32`、`F16`、`BF16`）を保ちます。
+  BF16 はスライスのために float32 へデコードされ、round-to-nearest-even で再エンコードされるため、
+  分割は bf16 で表現可能な値に対してビット厳密で、ファイルを黙って広げることはありません。
+* `--dry-run` は書き込まずにプラン、形状、出力サイズを計算します。
+* 進捗行（`[dense2moe] ...` と `[warn] ...`）は **stderr** に出るため、stdout は
+  機械可読のままです。`DENSE2MOE_QUIET=1` で抑制できます。
 
 ## `verify`
 
-Reads only safetensors headers (fast on huge models) and checks:
+safetensors のヘッダーだけを読み（巨大モデルでも高速）、次を検査します:
 
-* every layer has `E` experts with consistent `[I/E, H]` / `[H, I/E]` shapes, gates optional;
-* a router per layer with shape `[E, H]`;
-* no leftover dense `mlp.up_proj` / `gate_proj` / `down_proj` weights;
-* non-MLP tensors (names + shapes + param count) identical to `--source`;
-* total params preserved excluding routers, and MLP capacity preserved per layer;
-* `config.intermediate_size` matches the tensors;
-* active-param math: `dense + (k/E)·mlp + router`, printed with a percentage of total.
+* 各レイヤに一貫した `[I/E, H]` / `[H, I/E]` 形状の `E` 個の expert があり、gate は任意であること。
+* 各レイヤに形状 `[E, H]` の router があること。
+* dense の `mlp.up_proj` / `gate_proj` / `down_proj` 重みが残っていないこと。
+* 非 MLP テンソル（名前 + 形状 + パラメータ数）が `--source` と同一であること。
+* router を除く総パラメータ数が保存され、レイヤごとの MLP 容量が保存されていること。
+* `config.intermediate_size` がテンソルと一致すること。
+* 有効パラメータの計算: `dense + (k/E)·mlp + router`。合計に対する割合付きで表示されます。
 
-Exit code is `0` on pass, `1` on failure, `2` on usage/config errors.
+終了コードは成功時 `0`、失敗時 `1`、使用方法/設定エラー時 `2` です。
 
-## Tests
+## テスト
 
 ```powershell
 cd C:\Users\rinde\.openclaw\workspace
 python -m unittest discover -s tools\dense2moe\tests -v
 ```
 
-279 tests (27 stage 1 + 24 stage 2 + 16 auto + 27 place + 18 train + 8 gguf
-+ 10 archmap + 10 bases + 95 export modes + 13 co-activation + 2 group order
-+ 15 quant plan + 14 run plan), about 35 s without checkpoints and ~4 min with
-the real-checkpoint end-to-end runs. Covered: tensor
-names/shapes/param
-conservation; exact expert-sum reconstruction for gate and up/down-only MLPs;
-contiguous/norm/random grouping; BF16 preservation; MLP biases; multi-shard input and
-multi-shard output with a valid index; refusal to overwrite, to divide `I` unevenly, and to
-re-convert an already-MoE model; safetensors interop in both directions (with the official
-package, when installed); all four router modes and seed reproducibility; budget math and the
-27B/3B verdicts; CLI `estimate`/`plan` behaviour.
+279 個のテスト（stage 1 が 27、stage 2 が 24、auto が 16、place が 27、train が 18、gguf が 8、
+archmap が 10、bases が 10、export modes が 95、co-activation が 13、group order が 2、
+quant plan が 15、run plan が 14）で、チェックポイントなしで約 35 秒、実チェックポイントの
+エンドツーエンド実行を含めると約 4 分です。カバー範囲: テンソルの
+名前/形状/パラメータ保存、gate ありと up/down のみの MLP に対する厳密な expert 和の再構成、
+contiguous/norm/random グループ化、BF16 の保存、MLP bias、有効な index を持つ
+マルチシャード入力とマルチシャード出力、上書きの拒否、`I` の不均等分割の拒否、
+既に MoE なモデルの再変換の拒否、両方向の safetensors 相互運用（公式パッケージがある場合）、
+4 つの router モードすべてと seed の再現性、予算計算と 27B/3B の判定、
+CLI の `estimate`/`plan` の挙動。
 
-Stage 2: `refmlp` vs hand-computed swiglu / up-down-GELU and the partition invariant;
-`oracle` exact at k=E, monotone degradation, counts sum to N·k; router val accuracy above
-chance; squeeze curve monotonicity, JSON and auto-pick; allocation within budget, tail cut
-first, drop only with the flag; 2/3/4/6/8-bit pack round-trip within bound; `prove` on
-`examples/tiny_moe`; smoke tests for the seven stage-2 CLI commands.
+Stage 2: `refmlp` 対 手計算の swiglu / up-down-GELU と分割不変条件、
+k=E での `oracle` の厳密性、単調な劣化、カウントの合計が N·k になること、router の val 精度が
+チャンス以上であること、squeeze 曲線の単調性、JSON と自動選択、予算内の割り当て、末尾優先の
+削減、フラグがある場合のみのドロップ、誤差上限内の 2/3/4/6/8 ビットパック往復、
+`examples/tiny_moe` に対する `prove`、stage-2 CLI 7 コマンドのスモークテスト。
 
-`auto`: layer discovery; a global budget respected exactly with non-zero utilisation;
-smaller budget never beating a larger one; the plan loading through `pack.load_plan`
-and `pack --plan` reproducing the bits in `quant_manifest.json`; the `--auto-k` knee
-never exceeding `E` and cutting active bytes on a skewed model; missing hidden files
-failing unless `--allow-synthetic` (which warns); `dequant-check` returning PASS on
-the packed plan.
+`auto`: レイヤ検出、非ゼロ利用率でグローバル予算が正確に守られること、
+小さい予算が大きい予算に勝たないこと、`pack.load_plan` 経由のプラン読み込みと
+`pack --plan` による `quant_manifest.json` 内ビットの再現、`--auto-k` の膝が
+`E` を超えず、偏ったモデルで有効バイトを削ること、hidden ファイルがない場合の失敗
+（`--allow-synthetic` 指定時は警告して続行）、パック済みプランに対する `dequant-check` の PASS。
 
-`place`: capacities never exceeded (including a zero-VRAM run and `--reserve-vram`);
-the hottest expert landing in VRAM and the coldest in SSD on the skewed fixture;
-more VRAM never raising the ms/token estimate; the k-hot estimate strictly below the
-all-experts one; `--plan-in` widths reproduced byte-for-byte against `quant`'s own
-packed sizes; `--joint` respecting `--max-distortion`, being deterministic and
-refusing an infeasible cap with a clear message; `8GB`/`64GB`/`1.2TB` parsing, the
-`--hardware auto` fallback path, and the `place` CLI writing a `fmoe-place-v1` plan.
+`place`: 容量が決して超過されないこと（VRAM ゼロの実行と `--reserve-vram` を含む）、
+偏ったフィクスチャで最もホットな expert が VRAM に、最もコールドな expert が SSD に
+配置されること、VRAM を増やしても ms/token 見積もりが上がらないこと、k-hot 見積もりが
+all-experts 見積もりを厳密に下回ること、`--plan-in` の幅が `quant` 自身の
+パックサイズとバイト単位で一致して再現されること、`--joint` が `--max-distortion` を守り、
+決定的で、実行不能な上限を明確なメッセージで拒否すること、`8GB`/`64GB`/`1.2TB` のパース、
+`--hardware auto` のフォールバック経路、`place` CLI が `fmoe-place-v1` プランを書き出すこと。
 
-Conversion progress goes to stderr; set `DENSE2MOE_QUIET=1` to silence it (the tests do).
+変換の進捗は stderr に出ます。抑制するには `DENSE2MOE_QUIET=1` を設定してください（テストも
+そうしています）。
 
-`gguf`: Mixtral renames and config; expert/attention tensors bit-identical after the
-rewrite; non-Mixtral attention refused by name; `--drop-shared-bias` required explicitly;
-`--expert-scale` touching only `w2`; `auto` scale following the config flag. The last test
-converts a synthetic tiny model all the way to GGUF and runs llama-completion +
-llama-perplexity; it skips with the exact missing piece (binary / converter source / venv)
-or can fetch them with `DENSE2MOE_TEST_DOWNLOAD=1`.
+`gguf`: Mixtral のリネームと設定、書き換え後に expert/attention テンソルがビット一致すること、
+Mixtral 以外の attention が名前を挙げて拒否されること、`--drop-shared-bias` の明示的要求、
+`--expert-scale` が `w2` だけに触れること、`auto` スケールが設定フラグに従うこと。最後のテストは
+合成 tiny モデルを GGUF まで変換し、llama-completion + llama-perplexity を実行します。
+不足している要素（バイナリ / 変換器ソース / venv）を示してスキップするか、
+`DENSE2MOE_TEST_DOWNLOAD=1` で取得できます。
 
-`export modes` (`tests/test_export_modes.py`, 95 tests): the capability matrix covers
-every adapter and only llama claims `moe_gguf`; `--mode auto` returns `moe` + a reason for
-llama and `collapsed` + a reason for all eight families; `--mode moe` on gpt2 fails with
-the family, the reason and the matrix; convert -> collapse is **bit-exact** (max abs diff
-exactly 0.0) for llama/gpt2/t5 under contiguous, random and norm grouping and F32/F16/BF16,
-and for updown/phi3/falcon/mpt/bert under contiguous/random; the collapsed config has the
-source `model_type`/`architectures` and no MoE keys; Conv1D orientation, fused
-`gate_up_proj` and T5 encoder/decoder counts survive the round trip; `norm` grouping
-without a recorded permutation refuses with the fix and succeeds with `--source`; the
-gpt2/falcon `n_ff = 4*H` guard fires; build-pin parsing, archive CRC checks, the pinned
-requirements file and `--expect-ppl` drift all have direct tests. End-to-end tests (real GPT-2, bloom-560m on the falcon adapter, tiny falcon,
-Qwen2.5-0.5B collapsed, Qwen3-0.6B as `qwen3moe`, and a synthetic
-DeepSeek-LLM-shaped MQA checkpoint exported as `arch=llama` with `n_expert=E`) convert
--> export -> generate -> measure PPL, and skip with the exact missing piece: binary, converter source, venv,
-checkpoint (`DENSE2MOE_TEST_GPT2_DIR` / `_BLOOM_DIR` / `_FALCON_DIR`), or a checkpoint
-tokenizer llama.cpp refuses (`BPE pre-tokenizer`), which is named as a checkpoint
-limitation rather than an export bug.
+`export modes`（`tests/test_export_modes.py`、95 テスト）: ケイパビリティマトリクスが
+全アダプタをカバーし、`moe_gguf` を主張するのは llama だけであること、`--mode auto` が
+llama では `moe` + 理由を、8 ファミリすべてでは `collapsed` + 理由を返すこと、gpt2 に対する
+`--mode moe` がファミリ、理由、マトリクスとともに失敗すること、convert -> collapse が
+contiguous/random/norm グループ化と F32/F16/BF16 で llama/gpt2/t5 について**ビット厳密**
+（最大絶対差がちょうど 0.0）であり、updown/phi3/falcon/mpt/bert では contiguous/random で
+そうであること、collapsed 設定が元の `model_type`/`architectures` を持ち MoE キーがないこと、
+Conv1D の向き、融合 `gate_up_proj`、T5 エンコーダ/デコーダのカウントが往復後も保たれること、
+記録された置換なしの `norm` グループ化が対処法を示して拒否し、`--source` 付きで成功すること、
+gpt2/falcon の `n_ff = 4*H` ガードが発火すること、ビルドピンのパース、アーカイブ CRC チェック、
+固定版 requirements ファイル、`--expect-ppl` ドリフトのいずれにも直接テストがあること。
+エンドツーエンドテスト（実 GPT-2、falcon アダプタ上の bloom-560m、tiny falcon、
+Qwen2.5-0.5B の collapsed、`qwen3moe` としての Qwen3-0.6B、`arch=llama` と `n_expert=E` で
+エクスポートした合成 DeepSeek-LLM 形状の MQA チェックポイント）は
+convert -> export -> generate -> PPL 測定を行い、不足している要素（バイナリ、変換器ソース、venv、
+チェックポイント（`DENSE2MOE_TEST_GPT2_DIR` / `_BLOOM_DIR` / `_FALCON_DIR`）、または
+llama.cpp が拒否するチェックポイントトークナイザ（`BPE pre-tokenizer`））を示してスキップします。
+後者はエクスポートのバグではなく、チェックポイント側の制約として名指しされます。
 
-## Limitations / known gaps
+## 制限事項 / 既知のギャップ
 
-* **MLP naming** — nine conventions are recognised (`archmap`): llama/qwen/mistral/gemma,
-  up+down, phi3 fused, gpt2 Conv1D, falcon/bloom, mpt, bert, t5. Everything else (OPT
-  `fc1/fc2`, custom fusions, MoE sources) is rejected with the names it saw, never guessed.
-  Falcon/BERT/T5 accept either matrix orientation (`nn.Linear` `[I,H]` or Conv1D `[H,I]`);
-  the resolved one is recorded per layer so the inverse export cannot disagree.
-* **`down_proj.bias`** cannot be split additively: `Σ_e (… + b_down) = E·b_down`. It is kept
-  once at its original name (and warned about), so a MoE forward pass must add it **once**
-  after the expert sum, not per expert. Mixtral itself has no MLP biases, so this is rare.
-* **Uneven layers** — all layers must share one `(I, H)` geometry; per-layer expert counts are
-  not supported.
-* **`train` is layer-local, not end-to-end.** It trains MLP layers on cached inputs; it does
-  not run attention, so no gradient crosses a layer boundary and there is no distributed or
-expert-parallel training, no flash-attention, and no AMP on CPU. `--full` shares one
-optimizer across layers but still trains each layer on its own activations. Router mode costs
-one dense-equivalent forward per batch (all E experts, no grad); CPU throughput on real
-layers is small. The tokenizer is best-effort (see the training section) and the embedding
-proxy is not a substitute for cached activations.
-* **Stage 1 is not a training tool.** Stage 1 has no auxiliary load-balancing loss and no
-  expert-parallel sharding. `importance`/`norm` only reorder existing units — they do not
-  make the randomly initialised router good, which is why `fit`, `squeeze` and `train` exist.
-* **`auto` is greedy, not an exact global optimum.** Water-filling stops at the first
-  upgrade that does not fit the remaining budget (so a cheaper lower-ratio upgrade is
-  not substituted), and distortion is measured per expert while ignoring interactions.
-  The per-layer commands still analyse one layer at a time; real hidden states must be
-  supplied as `.npy`/`.npz`, the synthetic fallback is a property of the weights.
-* **`auto` needs a real oracle sweep.** Exhaustive `C(E,k)` is infeasible for large `E`
-  and mid-range `k`; `--max-subsets` applies, infeasible `k` are skipped under
-  `--auto-k`, and a fixed `--top-k` outside the guard fails with the count.
-* **`place` is a model, not a measurement.** It assumes one read of `bytes_e` per
-  token at a constant per-tier bandwidth: no latency, no overlap, no cache, no
-  attention/embedding traffic, no PCIe contention, and no co-occurrence modelling of
-  *which* k experts fire together (a token that fires two hot experts costs more than
-  the expectation suggests). The greedy is not an exact optimum, and the runtime must
-  honour the emitted per-tensor `bits`/`tier` for the numbers to mean anything. The
-  dense remainder (attention/embeddings) is not planned - use `--reserve-vram`.
-  The requested `freq/bytes` ordering is a heuristic: the fractional LP for this
-  exact objective orders by `freq` alone, so with unequal expert sizes (`--plan-in`)
-  the fill can be slightly suboptimal.
-* **Fitted router bias is not model-storable.** Mixtral's `mlp.gate.weight` is `[E,H]`; fmoe
-  keeps `(W, b)` for analysis, but writing the bias back is not implemented.
-* **`pack` without `--plan` uses one bit width for all experts.** With `--plan`
-  (`allocate --plan-out` or `auto --plan-out`) the per-expert widths are used, but the
-  quantizer is still affine int only: trellis / TCQ / block formats are not implemented.
-* **Total params never change.** If you need fewer parameters, this tool is the wrong one.
-* Numeric exactness is proven for float32 and BF16 with `--router-mode none`, `k=E`; with
-  softmax routing the MoE is only approximately equivalent by design.
+* **MLP の命名** — 9 つの規約を認識します（`archmap`）: llama/qwen/mistral/gemma、
+  up+down、phi3 融合、gpt2 Conv1D、falcon/bloom、mpt、bert、t5。それ以外（OPT の
+  `fc1/fc2`、独自融合、MoE ソース）は推測せず、見た名前を示して拒否します。
+  Falcon/BERT/T5 はどちらの行列の向きも受け付け（`nn.Linear` の `[I,H]` または Conv1D の `[H,I]`）、
+  解決された向きはレイヤごとに記録されるため、逆エクスポートが食い違うことはありません。
+* **`down_proj.bias`** は加算的に分割できません: `Σ_e (… + b_down) = E·b_down` だからです。元の名前で
+  1 回だけ保持され（警告が出ます）、MoE のフォワードパスは expert の和の後に**1 回**加える必要があり、
+  expert ごとに加えてはいけません。Mixtral 自体に MLP bias はないため、これはまれです。
+* **不均一なレイヤ** — すべてのレイヤが同じ `(I, H)` 形状を共有する必要があり、レイヤごとの
+  expert 数はサポートされません。
+* **`train` はレイヤローカルで、エンドツーエンドではありません。** キャッシュ済み入力上で MLP レイヤを
+  学習し、attention は実行しないため、勾配がレイヤ境界を越えることはなく、分散学習や
+  expert 並列学習、flash-attention、CPU 上の AMP もありません。`--full` はレイヤ間で 1 つの
+  オプティマイザを共有しますが、各レイヤは依然として自身の活性値で学習します。router モードは
+  バッチあたり 1 回の dense 相当フォワード（全 E expert、grad なし）を要し、実レイヤでの CPU
+  スループットは小さいです。トークナイザはベストエフォートで（学習セクション参照）、埋め込み
+  プロキシはキャッシュ済み活性値の代替ではありません。
+* **Stage 1 は学習ツールではありません。** Stage 1 には補助的なロードバランシング損失も
+  expert 並列シャーディングもありません。`importance`/`norm` は既存ユニットを並べ替えるだけで、
+  ランダム初期化された router を良くはしません。だからこそ `fit`、`squeeze`、`train` が存在します。
+* **`auto` は貪欲であり、厳密なグローバル最適解ではありません。** water-filling は残り予算に
+  収まらない最初のアップグレードで止まり（より安価で比率の低いアップグレードへの置き換えは
+  行いません）、歪みは相互作用を無視して expert ごとに測られます。レイヤ単位のコマンドは
+  依然として 1 レイヤずつ解析し、実際の hidden states を `.npy`/`.npz` として供給する必要があり、
+  合成フォールバックは重みの性質です。
+* **`auto` には本物の oracle 掃引が必要です。** 網羅的 `C(E,k)` は大きな `E` と中間的な `k` では
+  実行不能です。`--max-subsets` が適用され、実行不能な `k` は `--auto-k` のもとでスキップされ、
+  ガード外の固定 `--top-k` はカウントを示して失敗します。
+* **`place` はモデルであり、実測ではありません。** 一定の階層別帯域でトークンあたり `bytes_e` を
+  1 回読むと仮定し、レイテンシ、オーバーラップ、キャッシュ、attention/埋め込みのトラフィック、
+  PCIe の競合、*どの* k expert が同時に発火するかの同時生起モデリングを含みません（2 つのホットな
+  expert が同時に発火するトークンは期待値より高コストです）。貪欲法は厳密な最適解ではなく、
+  数値が意味を持つにはランタイムが出力されたテンソルごとの `bits`/`tier` を守る必要があります。
+  dense の残り（attention/embeddings）は計画対象外です。`--reserve-vram` を使ってください。
+  要求された `freq/bytes` 順序はヒューリスティックです。この目的関数に対する分数 LP は
+  `freq` だけで順序付けるため、expert サイズが不均一な場合（`--plan-in`）、充填はわずかに
+  準最適になり得ます。
+* **適合された router bias はモデルに格納できません。** Mixtral の `mlp.gate.weight` は `[E,H]` で、
+  fmoe は解析用に `(W, b)` を保持しますが、bias を書き戻す機能は未実装です。
+* **`--plan` なしの `pack` は全 expert に 1 つのビット幅を使います。** `--plan`
+  （`allocate --plan-out` または `auto --plan-out`）を指定すると expert ごとの幅が使われますが、
+  量子化器は依然としてアフィン int のみです。trellis / TCQ / ブロック形式は未実装です。
+* **総パラメータ数は決して変わりません。** パラメータ数を減らす必要があるなら、このツールは
+  適切ではありません。
+* 数値の厳密性は float32 と BF16 について、`--router-mode none`、`k=E` で証明されています。
+  softmax ルーティングでは、MoE は設計上近似的にしか等価になりません。
 
-* **MoE GGUFs exist for llama-family, Qwen2/Qwen3 and DeepSeek-LLM.** Those are the
-  graphs llama.cpp implements in this build. GPT-2, Falcon/Bloom, MPT, BERT, T5, Phi-3,
-  GPT-NeoX and Gemma have dense-only graphs, so `--mode moe` is refused for them (with the
-  family, the reason and the matrix) and `--mode auto` exports the collapsed dense model
-  instead. That file *is* the source model, but it is a dense model: the MoE structure
-  exists only on disk in the converted directory, not in a runtime that lacks the graph.
-* **Gemma cannot be relabelled as a Gemma MoE.** `gemma3moe` does not exist upstream (it is
-  the third-party tardellirs patch). llama.cpp does have expert tensor slots in its
-  `gemma4` converter (`experts.down_proj` + `router.proj`), but gemma4 needs its own
-  `layer_types`, KV sharing, tokenizer and per-layer input embeddings, so a gemma3 dense
-  checkpoint is not a drop-in and is exported collapsed instead.
-* **DeepSeek-V2/V3 cannot be exported as MoE at all.** MLA attention
-  (`q_a_proj`/`kv_a_proj_with_mqa` + fine-grained shared experts) has no Mixtral/Qwen slot,
-  and a dense DeepSeek-LLM checkpoint has none of those tensors, so only the dense
-  DeepSeek-LLM layout (arch=llama) is meaningful.
-* **Collapsed GGUF is convertible but not always runnable.** BERT has no causal-LM head in
-  llama.cpp (embeddings only) and T5 only has an encoder path (no decoder/perplexity), so
-  for those two families the export stops at "builds and loads", which the capability
-  matrix states. A checkpoint whose tokenizer is a synthetic BPE (some `hf-internal-testing`
-  fixtures) is refused by the converter before export; the error names the tokenizer.
-  The packed `U8` artifact from `pack` is not GGUF either - use `export-gguf`.
-* **`norm` grouping cannot be collapsed without the record.** The permutation depends on the
-  source gate/up norms, which the split destroys. `convert` now records it in
-  `config.dense2moe.grouping_perm`; for a directory written by an older version pass
-  `--source <dense checkpoint>` so it can be recomputed exactly, or re-convert.
-* **Router normalisation is runtime-dependent.** `convert`'s invariant is "sum of experts ==
-  dense FFN" with an all-ones router. HF Mixtral, vLLM and llama.cpp renormalise router
-  weights, which turns that sum into an average; `export-gguf --expert-scale auto` compensates
-  by scaling `w2` by `E`. A k < E model cannot be made exact this way - it is a genuinely
-  different network, so check perplexity before shipping one.
+* **MoE GGUF は llama ファミリ、Qwen2/Qwen3、DeepSeek-LLM 向けに存在します。** これらは
+  このビルドの llama.cpp が実装するグラフです。GPT-2、Falcon/Bloom、MPT、BERT、T5、Phi-3、
+  GPT-NeoX、Gemma は dense 専用グラフなので、それらに対して `--mode moe` は（ファミリ、理由、
+  マトリクスとともに）拒否され、`--mode auto` は代わりに collapsed な dense モデルを
+  エクスポートします。そのファイルは*元のモデルそのもの*ですが、dense モデルです。MoE 構造は
+  変換済みディレクトリのディスク上にのみ存在し、グラフを持たないランタイムには存在しません。
+* **Gemma を Gemma MoE として再ラベル付けすることはできません。** `gemma3moe` は上流に存在しません
+  （サードパーティの tardellirs パッチです）。llama.cpp の `gemma4` 変換器には expert テンソルの
+  スロット（`experts.down_proj` + `router.proj`）がありますが、gemma4 は独自の `layer_types`、
+  KV 共有、トークナイザ、レイヤごとの入力埋め込みを必要とするため、gemma3 の dense
+  チェックポイントはそのままでは使えず、代わりに collapsed としてエクスポートされます。
+* **DeepSeek-V2/V3 は MoE としてまったくエクスポートできません。** MLA attention
+  （`q_a_proj`/`kv_a_proj_with_mqa` + きめ細かい共有 expert）には Mixtral/Qwen のスロットがなく、
+  dense な DeepSeek-LLM チェックポイントにはそれらのテンソルが 1 つもないため、dense な
+  DeepSeek-LLM レイアウト（arch=llama）だけが意味を持ちます。
+* **collapsed GGUF は変換できますが、常に実行できるわけではありません。** BERT は llama.cpp に
+  causal-LM ヘッドがなく（埋め込みのみ）、T5 はエンコーダパスしかない（デコーダ/perplexity なし）
+  ため、これら 2 ファミリのエクスポートは「ビルドとロードまで」で止まり、そのことは
+  ケイパビリティマトリクスに記載されています。トークナイザが合成 BPE のチェックポイント
+  （一部の `hf-internal-testing` フィクスチャ）はエクスポート前に変換器が拒否し、エラーに
+  トークナイザ名が示されます。`pack` のパック済み `U8` 成果物も GGUF ではありません。
+  `export-gguf` を使ってください。
+* **`norm` グループ化は記録なしには collapse できません。** 置換は元の gate/up ノルムに依存し、
+  分割がそれを破壊します。`convert` は現在それを `config.dense2moe.grouping_perm` に記録します。
+  古いバージョンが書いたディレクトリでは `--source <dense checkpoint>` を渡して正確に再計算させるか、
+  再変換してください。
+* **router の正規化はランタイムに依存します。** `convert` の不変条件は、全 1 router での
+  「expert の和 == dense FFN」です。HF Mixtral、vLLM、llama.cpp は router 重みを再正規化するため、
+  その和は平均になります。`export-gguf --expert-scale auto` は `w2` を `E` 倍して補償します。
+  k < E のモデルをこの方法で厳密にすることはできません。本当に別のネットワークなので、
+  出荷前に perplexity を確認してください。
 
-## License
+## ライセンス
 
-MIT - see [LICENSE](LICENSE). Copyright (c) 2026 SenkanDaisuki.
+MIT - [LICENSE](LICENSE) を参照してください。Copyright (c) 2026 SenkanDaisuki.
 
-Third-party: the GGUF export path drives llama.cpp's own `convert_hf_to_gguf.py`
-(MIT) rather than vendoring it, so no upstream code is copied into this tree.
-The trellis (TCQ) and affine quantisers in `tcq.py` / `quant.py` are implemented
-here; their design follows QTIP (Tseng et al., 2024) and the Gyro/QTIP family of
-formats. Format names are used descriptively, not as claims of compatibility.
+サードパーティ: GGUF エクスポート経路は llama.cpp 自身の `convert_hf_to_gguf.py`
+（MIT）をベンダリングせずに駆動するため、上流コードはこのツリーにコピーされていません。
+`tcq.py` / `quant.py` の trellis（TCQ）量子化器とアフィン量子化器はここで実装されています。
+その設計は QTIP（Tseng et al., 2024）と Gyro/QTIP 系フォーマットに従っています。
+フォーマット名は説明的に使われており、互換性の主張ではありません。
