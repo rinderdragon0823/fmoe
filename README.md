@@ -291,16 +291,23 @@ python -m dense2moe gguf-check --gguf .\my_moe.gguf --prompt "hello" --n-predict
 
 ### 2 つのエクスポートモードと、実際に可能なこと
 
-llama.cpp には Llama/Mistral ファミリ（`block_sparse_moe`）、Qwen3（`LLM_ARCH_QWEN3MOE`）、
+llama.cpp には Llama/Mistral ファミリ（`block_sparse_moe`）、Qwen3 / Qwen3-Next（`LLM_ARCH_QWEN3MOE`）、
 そして Llama 形状の DeepSeek-LLM 向けの MoE グラフがあります。GPT-2、Falcon/Bloom、MPT、BERT、T5、
 Phi-3、GPT-NeoX、Gemma、そして *dense な Qwen2* は、dense 専用グラフか、
 dense チェックポイントには存在しないテンソルを必要とするため、「MoE」とラベル付けした
 ファイルは動作しません。したがって `export-gguf --mode` には 2 つの正直な答えがあります:
 
-| mode | 書き出されるもの | 適用対象 |
-| --- | --- | --- |
-| `moe` | Mixtral レイアウト（`arch=llama`）または Qwen3MoE。どちらも `n_expert=E` | llama / mistral / smollm / olmo / qwen3 (`qwen3moe`) / deepseek-llm (`arch=llama`) |
-| `collapsed` | dense モデルを**元の** HF レイアウトに戻し、そのファミリの llama.cpp ハンドラで扱う | gpt2, falcon, mpt, bert, t5, phi3, gpt_neox, gemma, **qwen2 / qwen2.5** |
+| 元の family（`model_type`） | `--mode auto` | MoE として書き出せるレイアウト | 前提 / 備考 |
+| --- | --- | --- | --- |
+| llama / mistral / smollm / olmo | `moe` | Mixtral（`arch=llama`, `n_expert=E`） | expert tensor は 1:1 で対応 |
+| deepseek（dense DeepSeek-LLM） | `moe` | Mixtral（`arch=llama`, `n_expert=E`） | MLA の `deepseek_v2` / `deepseek_v3` は対象外 |
+| qwen3 / qwen3-next | `moe` | Qwen3MoE（`LLM_ARCH_QWEN3MOE`） | dense Qwen3 は `q_norm`/`k_norm` を持つのでそのまま対応 |
+| qwen2 / qwen2.5 | `collapsed` | —（`qwen2moe` は**不可**） | 共有 expert が必須。合成ゼロ expert は b12777 で NaN（後述） |
+| gemma（gemma / 2 / 3 / 3n / 4） | `collapsed` | — | 上流に Gemma の MoE グラフがない |
+| updown（GPTNeoX）/ phi3 / gpt2 / falcon / mpt | `collapsed` | — | llama.cpp は dense 専用グラフのみ |
+| bert / t5 | `collapsed` | — | 生成不可（embedding / T5 encoder のみ） |
+| deepseek_v2 / deepseek_v3 | `collapsed` | — | MLA に Mixtral/Qwen のスロットがない |
+
 MoE のターゲットは記録された元の `model_type` から選びます。dense な Qwen3 は
 `q_norm`/`k_norm` を持ち `qwen3moe` に対応します（実証済み: PPL 17.4643 対 dense
 17.4652）。dense な Qwen2 は `qwen2moe` に**対応しません**。そのグラフは共有 expert
@@ -850,9 +857,10 @@ llama.cpp が拒否するチェックポイントトークナイザ（`BPE pre-t
 * 数値の厳密性は float32 と BF16 について、`--router-mode none`、`k=E` で証明されています。
   softmax ルーティングでは、MoE は設計上近似的にしか等価になりません。
 
-* **MoE GGUF は llama ファミリ、Qwen2/Qwen3、DeepSeek-LLM 向けに存在します。** これらは
+* **MoE GGUF は llama ファミリ、Qwen3/Qwen3-Next、DeepSeek-LLM 向けに存在します。** これらは
   このビルドの llama.cpp が実装するグラフです。GPT-2、Falcon/Bloom、MPT、BERT、T5、Phi-3、
-  GPT-NeoX、Gemma は dense 専用グラフなので、それらに対して `--mode moe` は（ファミリ、理由、
+  GPT-NeoX、Gemma、dense な Qwen2/Qwen2.5、DeepSeek-V2/V3 は dense 専用グラフか対象外の
+  MLA なので、それらに対して `--mode moe` は（ファミリ、理由、
   マトリクスとともに）拒否され、`--mode auto` は代わりに collapsed な dense モデルを
   エクスポートします。そのファイルは*元のモデルそのもの*ですが、dense モデルです。MoE 構造は
   変換済みディレクトリのディスク上にのみ存在し、グラフを持たないランタイムには存在しません。
