@@ -1,65 +1,74 @@
-﻿# fmoe
+# fmoe
 
-Python 繝代ャ繧ｱ繝ｼ繧ｸ蜷阪・ dense2moe 縺ｧ縲√・繝ｭ繧ｸ繧ｧ繧ｯ繝亥錐縺ｯ fmoe 縺ｧ縺吶・
+Python パッケージ名は dense2moe で、プロジェクト名は fmoe です。
 
-**dense** 縺ｪ HuggingFace transformer 繝√ぉ繝・け繝昴う繝ｳ繝医ｒ **Mixtral 蠖｢蠑上・ Mixture-of-Experts**
-繝√ぉ繝・け繝昴う繝ｳ繝医↓螟画鋤縺励∪縺吶らｷ上ヱ繝ｩ繝｡繝ｼ繧ｿ謨ｰ縺ｯ蜷後§縺ｾ縺ｾ縲√ヨ繝ｼ繧ｯ繝ｳ縺斐→縺ｫ `E` 蛟倶ｸｭ `k` 蛟九・ expert 縺縺代′譛牙柑縺ｫ縺ｪ繧翫∪縺吶・
+**dense** な HuggingFace transformer チェックポイントを **Mixtral 形式の Mixture-of-Experts**
+チェックポイントに変換します。総パラメータ数は同じまま、トークンごとに `E` 個中 `k` 個の expert だけが有効になります。
 
-邏皮ｲ九↑ Python + numpy 縺ｧ縺吶Ｕorch 繧・transformers 繧ゆｽｿ繧上★縲√ロ繝・ヨ繝ｯ繝ｼ繧ｯ繧｢繧ｯ繧ｻ繧ｹ繧ゅ≠繧翫∪縺帙ｓ縲ゅす繝｣繝ｼ繝・ぅ繝ｳ繧ｰ縺輔ｌ縺・safetensors 縺ｯ
-繝・Φ繧ｽ繝ｫ蜊倅ｽ阪〒繧ｹ繝医Μ繝ｼ繝溘Φ繧ｰ縺吶ｋ縺溘ａ縲・00 GB 縺ｮ繝√ぉ繝・け繝昴う繝ｳ繝医ｂ髯舌ｉ繧後◆繝｡繝｢繝ｪ縺ｧ螟画鋤縺ｧ縺阪∪縺吶・
-(莉ｻ諢上・蟄ｦ鄙偵Ν繝ｼ繝・`train.py` 縺縺代′ torch 繧貞ｿ・ｦ√→縺励√◎繧御ｻ･螟悶・繧ｳ繝槭Φ繝峨・
-torch 縺ｪ縺励〒蜍穂ｽ懊＠縺ｾ縺吶・
+変換系のコマンドは純粋な Python + numpy で動きます。torch も transformers も使わず、ネットワークアクセスもありません。
+シャーディングされた safetensors はテンソル単位でストリーミングするため、100 GB のチェックポイントも限られたメモリで変換できます。
+(sparse 蒸留 `distill-sparse`・`fold`・`forward` などの学習/評価系のコマンドと、任意の学習ループ `train.py` は torch が必要です。)
 
 ```
-tools/dense2moe/
-笏懌楳笏 __init__.py            # public API: convert(), verify_dir(), build_budget()
-笏懌楳笏 __main__.py            # CLI: python -m dense2moe <cmd>
-笏懌楳笏 config.py              # tolerant HF config.json parser
-笏懌楳笏 estimate.py            # parameter budget + target feasibility (the honest part)
-笏懌楳笏 plan.py                # E, k, grouping strategy (contiguous | norm | random)
-笏懌楳笏 router.py              # router tensor creation (uniform | random | importance | none)
-笏懌楳笏 surgery.py             # streaming tensor split + shard/index/config writing
-笏懌楳笏 verify.py              # structural checks, param counts, active-param math
-笏懌楳笏 st_io.py               # self-contained safetensors reader/writer (incl. BF16)
-笏懌楳笏 refmlp.py              # numpy forward for one MLP layer (stage 2 ground truth)
-笏懌楳笏 oracle.py              # exhaustive best-k expert subset + exact-reconstruction proof
-笏懌楳笏 router_fit.py          # closed-form (training-free) router fit
-笏懌楳笏 quant.py               # affine per-group/per-tensor quantization, bit packing
-笏懌楳笏 allocate.py            # sensitivity x frequency water-filling bit allocation
-笏懌楳笏 squeeze.py             # k = E..1 curve: error vs active bytes/params
-笏懌楳笏 pack.py                # bit-packed artifact + quant_manifest.json + dequant check
-笏懌楳笏 auto.py                # whole-model driver: discovery -> global bits -> plan
-笏懌楳笏 place.py               # memory-tier planner: VRAM / RAM-over-PCIe / SSD
-笏懌楳笏 train.py               # torch training loop: router / scales / experts
-笏懌楳笏 tokenizer_lite.py      # pure-python tokenizer.json reader (BPE + Unigram)
-笏懌楳笏 DESIGN.md              # 蠑ｷ蛻ｶMoE螟画鋤蝎ｨ / fmoe design notes (Japanese)
-笏懌楳笏 examples/
-笏・  笏懌楳笏 make_tiny_dense.py # build a random tiny dense model to play with
-笏・  笏懌楳笏 place_27b_estimate.py  # 27B-geometry placement estimate (no checkpoint)
-笏・  笏懌楳笏 27b/config.json    # the 27B feasibility example
-笏・  笏披楳笏 tiny/, tiny_moe/   # generated demo model + its MoE conversion
-笏披楳笏 tests/
-    笏懌楳笏 test_e2e.py        # synthetic model -> convert -> reload -> exact-sum proof
-    笏懌楳笏 test_estimate.py   # budget math, 27B/3B verdicts, CLI behaviour
-    笏懌楳笏 test_stage2.py     # oracle -> fit -> squeeze -> allocate -> pack E2E
-    笏懌楳笏 test_auto.py       # whole-model auto pipeline E2E (budget, auto-k, plan)
-    笏懌楳笏 test_place.py      # tier planner: capacities, skew, plan-in, joint, auto HW
-    笏披楳笏 test_train.py      # torch training: identity, router/expert runs, reload
+fmoe/
+├── __init__.py            # public API: convert(), verify_dir(), build_budget()
+├── __main__.py            # CLI: python -m dense2moe <cmd>
+├── config.py              # tolerant HF config.json parser
+├── estimate.py            # parameter budget + target feasibility (the honest part)
+├── plan.py                # E, k, grouping strategy (contiguous | norm | random)
+├── router.py              # router tensor creation (uniform | random | importance | none)
+├── surgery.py             # streaming tensor split + shard/index/config writing
+├── verify.py              # structural checks, param counts, active-param math
+├── st_io.py               # self-contained safetensors reader/writer (incl. BF16)
+├── refmlp.py              # numpy forward for one MLP layer (stage 2 ground truth)
+├── oracle.py              # exhaustive best-k expert subset + exact-reconstruction proof
+├── router_fit.py          # closed-form (training-free) router fit
+├── quant.py               # affine per-group/per-tensor quantization, bit packing
+├── allocate.py            # sensitivity x frequency water-filling bit allocation
+├── squeeze.py             # k = E..1 curve: error vs active bytes/params
+├── pack.py                # bit-packed artifact + quant_manifest.json + dequant check
+├── auto.py                # whole-model driver: discovery -> global bits -> plan
+├── place.py               # memory-tier planner: VRAM / RAM-over-PCIe / SSD
+├── train.py               # torch training loop: router / scales / experts
+├── forward.py             # dense/MoE forward (torch); teacher logits for distillation
+├── fold.py                # fold E experts into K (activation-aware, training-free)
+├── distill.py             # batched dense-teacher distillation helpers
+├── distill_moe.py         # sparse k<E router + expert distillation (KD/CE/load-balance)
+├── distill_seq.py         # sequential layer-wise distillation
+├── train_e2e.py           # end-to-end torch training driver
+├── patch_apply.py         # merge fmoe_trained.* tensors back into a checkpoint
+├── tokenizer_lite.py      # pure-python tokenizer.json reader (BPE + Unigram)
+├── DESIGN.md              # 強制MoE変換器 / fmoe design notes (Japanese)
+├── examples/
+│   ├── make_tiny_dense.py # build a random tiny dense model to play with
+│   ├── place_27b_estimate.py  # 27B-geometry placement estimate (no checkpoint)
+│   ├── 27b/config.json    # the 27B feasibility example
+│   └── tiny/, tiny_moe/   # generated demo model + its MoE conversion
+└── tests/
+    ├── test_e2e.py        # synthetic model -> convert -> reload -> exact-sum proof
+    ├── test_estimate.py   # budget math, 27B/3B verdicts, CLI behaviour
+    ├── test_stage2.py     # oracle -> fit -> squeeze -> allocate -> pack E2E
+    ├── test_auto.py       # whole-model auto pipeline E2E (budget, auto-k, plan)
+    ├── test_place.py      # tier planner: capacities, skew, plan-in, joint, auto HW
+    ├── test_train.py      # torch training: identity, router/expert runs, reload
+    ├── test_forward.py    # dense/MoE forward vs numpy reference
+    ├── test_fold.py       # fold + distributed fold behaviour
+    └── test_distill.py    # distill helpers + teacher logits dispatch
 ```
 
-## 繧､繝ｳ繧ｹ繝医・繝ｫ / 螳溯｡・
+## インストール / 実行
 
 ```powershell
-# from the directory that contains the `dense2moe` package (i.e. tools/)
+# from the repo root (the directory that contains the `dense2moe/` package)
 cd fmoe
 python -m dense2moe --help
 ```
 
-蠢・ｦ√↑繧ゅ・縺ｯ Python 3.10+ 縺ｨ numpy 縺ｧ縺吶Ａsafetensors` 縺ｯ**莉ｻ諢・*縺ｧ縲√％縺薙〒譖ｸ縺榊・縺励◆繝輔ぃ繧､繝ｫ縺・
-莉墓ｧ倥↓貅匁侠縺励※縺・ｋ縺九ｒ逶ｸ莠帝°逕ｨ繝・せ繝医〒辣ｧ蜷医☆繧九→縺阪↓縺縺台ｽｿ縺・∪縺吶ゅ◎繧御ｻ･螟悶・縺吶∋縺ｦ
-`st_io.py` 蜀・鳩縺ｮ繝ｪ繝ｼ繝繝ｼ/繝ｩ繧､繧ｿ繝ｼ繧剃ｽｿ縺・∪縺吶・
+必要なものは Python 3.10+ と numpy です。`safetensors` は**任意**で、ここで書き出したファイルが
+仕様に準拠しているかを相互運用テストで照合するときにだけ使います。それ以外はすべて
+`st_io.py` 内蔵のリーダー/ライターを使います。
 
-## 繧ｯ繧､繝・け繧ｹ繧ｿ繝ｼ繝・
+## クイックスタート
 
 ```powershell
 # 1. see what the conversion would cost
@@ -76,7 +85,7 @@ python -m dense2moe convert --src .\my-dense-model --out .\my-moe-model `
 python -m dense2moe verify --dir .\my-moe-model --source .\my-dense-model
 ```
 
-繝ｩ繝ｳ繝繝縺ｪ toy 繝｢繝・Ν縺ｧ縺ｮ繝・Δ:
+ランダムな toy モデルでのデモ:
 
 ```powershell
 python examples\make_tiny_dense.py examples\tiny
@@ -85,12 +94,12 @@ python -m dense2moe convert --src examples\tiny --out examples\tiny_moe `
 python -m dense2moe verify --dir examples\tiny_moe --source examples\tiny
 ```
 
-## Stage 2: 蠑ｷ蛻ｶMoE螟画鋤蝎ｨ / fmoe
+## Stage 2: 強制MoE変換器 / fmoe
 
-Stage 1 縺ｯ蛻・牡縺悟宍蟇・〒縺ゅｋ縺薙→繧定ｨｼ譏弱＠縺ｾ縺吶４tage 2・・fmoe`・峨・縺昴・蜴ｳ蟇・↑蛻・牡繧・
-蝓ｺ貅也せ縺ｨ縺励※謇ｱ縺・√◎縺薙°繧・*邨槭ｊ霎ｼ縺ｿ**縺ｾ縺吶ょｭｦ鄙偵↑縺励〒 router 繧帝←蜷医＆縺帙～k` 繧呈祉蠑輔＠縲・
-繝薙ャ繝井ｺ育ｮ励ｒ譛繧ら李縺ｿ縺ｮ蟆代↑縺・ｴ謇縺ｫ驟榊・縺励∫ｵ先棡繧・manifest 莉倥″縺ｧ繝代ャ繧ｯ縺励∪縺吶りｩｳ邏ｰ縺ｪ譬ｹ諡縺ｯ
-`DESIGN.md`・域律譛ｬ隱橸ｼ峨ｒ蜿ら・縺励※縺上□縺輔＞縲・
+Stage 1 は分割が厳密であることを証明します。Stage 2（`fmoe`）はその厳密な分割を
+基準点として扱い、そこから**絞り込み**ます。学習なしで router を適合させ、`k` を掃引し、
+ビット予算を最も痛みの少ない場所に配分し、結果を manifest 付きでパックします。詳細な根拠は
+`DESIGN.md`（日本語）を参照してください。
 
 ```powershell
 # exact-reconstruction check (sum of all E experts vs dense FFN; optional --source)
@@ -123,73 +132,73 @@ python -m dense2moe pack --dir .\my_moe --out .\my_moe_q --plan plan.json
 python -m dense2moe dequant-check --dir .\my_moe_q --ref .\my_moe
 ```
 
-`--hidden h.npy`・医∪縺溘・ `h` 驟榊・繧呈戟縺､ `.npz`・峨・縲∝ｮ滄圀縺ｫ繧ｭ繝｣繝・す繝･縺励◆豢ｻ諤ｧ蛟､ `[N, H]` 繧貞・蜉帙＠縺ｾ縺吶・
-謖・ｮ壹＠縺ｪ縺・ｴ蜷医・ `--tokens` 蛟九・蜷域・豁｣隕丈ｹｱ謨ｰ繝吶け繝医Ν縺御ｽｿ繧上ｌ繧九◆繧√√◎縺ｮ謨ｰ蛟､縺ｯ繧ｳ繝ｼ繝代せ縺ｮ諤ｧ雉ｪ縺ｧ縺ｯ縺ｪ縺・
-縺昴・繝ｬ繧､繝､縺ｮ驥阪∩縺ｮ諤ｧ雉ｪ縺ｨ縺励※謇ｱ縺｣縺ｦ縺上□縺輔＞縲・
+`--hidden h.npy`（または `h` 配列を持つ `.npz`）は、実際にキャッシュした活性値 `[N, H]` を入力します。
+指定しない場合は `--tokens` 個の合成正規乱数ベクトルが使われるため、その数値はコーパスの性質ではなく
+そのレイヤの重みの性質として扱ってください。
 
-蜷・さ繝槭Φ繝峨′遲斐∴繧九％縺ｨ:
+各コマンドが答えること:
 
 | command | question |
 | --- | --- |
-| `prove` | 縺吶∋縺ｦ縺ｮ expert 縺ｮ蜥後・萓晉┯縺ｨ縺励※ dense FFN 縺ｨ遲峨＠縺・°・域怙螟ｧ邨ｶ蟇ｾ蟾ｮ・・|
-| `oracle` | *驕疲・蜿ｯ閭ｽ縺ｪ譛濶ｯ*縺ｮ k-of-E 隱､蟾ｮ荳矩剞縺ｯ縺・￥繧峨°縲√◎繧後・縺ｩ縺ｮ expert 縺・|
-| `fit` | 蜊倅ｸ縺ｮ `[E,H]` 邱壼ｽ｢ router 縺後◎縺ｮ驛ｨ蛻・寔蜷医ｒ縺ｩ繧後□縺大・迴ｾ縺ｧ縺阪ｋ縺・|
-| `squeeze` | 蜷・k 縺ｧ縲｛racle/router 隱､蟾ｮ縺ｨ繝医・繧ｯ繝ｳ縺ゅ◆繧頑怏蜉ｹ繝舌う繝域焚繝ｻ譛牙柑繝代Λ繝｡繝ｼ繧ｿ謨ｰ縺ｮ髢｢菫・|
-| `allocate` | 繝舌う繝井ｺ育ｮ励・繧ゅ→縺ｧ縲√←縺ｮ expert 縺ｫ {8,6,4,3,2} 縺ｮ菴輔ン繝・ヨ繧貞牡繧雁ｽ薙※繧九° |
-| `auto` | 蜷後§縺薙→繧貞・繝ｬ繧､繝､縺ｫ縺､縺・※荳蠎ｦ縺ｫ縲∝腰荳縺ｮ繧ｰ繝ｭ繝ｼ繝舌Ν莠育ｮ励〒 |
-| `place` | 縺ｩ縺ｮ expert 縺・VRAM 縺ｫ蟶ｸ鬧舌＠縲√←繧後′ PCIe 邨檎罰縺ｧ RAM 縺九ｉ縲√←繧後′ SSD 縺九ｉ豬√ｌ繧九° |
-| `pack` | 隱､蟾ｮ荳企剞蜀・〒騾・㍼蟄仙喧縺ｧ縺阪ｋ uint8 繝薙ャ繝医ヱ繝・け謌先棡迚ｩ繧呈嶌縺榊・縺・|
+| `prove` | すべての expert の和は依然として dense FFN と等しいか（最大絶対差） |
+| `oracle` | *達成可能な最良*の k-of-E 誤差下限はいくらか、それはどの expert か |
+| `fit` | 単一の `[E,H]` 線形 router がその部分集合をどれだけ再現できるか |
+| `squeeze` | 各 k で、oracle/router 誤差とトークンあたり有効バイト数・有効パラメータ数の関係 |
+| `allocate` | バイト予算のもとで、どの expert に {8,6,4,3,2} の何ビットを割り当てるか |
+| `auto` | 同じことを全レイヤについて一度に、単一のグローバル予算で |
+| `place` | どの expert が VRAM に常駐し、どれが PCIe 経由で RAM から、どれが SSD から流れるか |
+| `pack` | 誤差上限内で逆量子化できる uint8 ビットパック成果物を書き出す |
 
-**繝輔ぃ繧､繝ｫ縺ｮ繝舌う繝域焚縺ｨ譛牙柑繝舌う繝域焚縲・* `k` 縺ｯ繝√ぉ繝・け繝昴う繝ｳ繝医・繧ｵ繧､繧ｺ繧貞､峨∴縺ｾ縺帙ｓ縲ょ､峨ｏ繧九・縺ｯ
-繝医・繧ｯ繝ｳ縺ゅ◆繧翫↓隗ｦ繧後ｋ繝舌う繝域焚 `sum_e freq_e * bytes_e`・・sum_e freq_e = k`・峨〒縺吶Ａallocate` 縺ｯ
-荳｡譁ｹ繧定｡ｨ遉ｺ縺励～squeeze --budget-bytes` 縺ｯ繝輔ぃ繧､繝ｫ縺ｧ縺ｯ縺ｪ縺乗怏蜉ｹ繝代せ繧剃ｺ育ｮ怜ｯｾ雎｡縺ｫ縺励∪縺吶・
+**ファイルのバイト数と有効バイト数。** `k` はチェックポイントのサイズを変えません。変わるのは
+トークンあたりに触れるバイト数 `sum_e freq_e * bytes_e`（`sum_e freq_e = k`）です。`allocate` は
+両方を表示し、`squeeze --budget-bytes` はファイルではなく有効パスを予算対象にします。
 
-`pack` 縺ｯ Mixtral 縺ｮ繝・Φ繧ｽ繝ｫ蜷阪ｒ邯ｭ謖√＠縺ｾ縺吶Ｆxpert 縺ｮ `*.weight` 縺ｯ繝代ャ繧ｯ貂医∩繧ｳ繝ｼ繝峨・
-繝輔Λ繝・ヨ縺ｪ `U8` 繝悶Ο繝悶↓縺ｪ繧翫～<name>.scale` / `<name>.zero`・・F32`・峨′莉倬囂縺励∪縺吶Ａquant_manifest.json`
-縺ｫ縺ｯ繝薙ャ繝域焚縲√げ繝ｫ繝ｼ繝励し繧､繧ｺ縲∝・縺ｮ蠖｢迥ｶ縲√ヱ繝・け蠕後・繝舌う繝域焚縲∝ｾ蠕ｩ縺ｮ隱､蟾ｮ荳企剞縺瑚ｨ倬鹸縺輔ｌ縺ｾ縺吶・
-llama.cpp 縺悟ｮ滄圀縺ｫ繝ｭ繝ｼ繝峨〒縺阪ｋ繝輔ぃ繧､繝ｫ縺ｫ縺､縺・※縺ｯ [GGUF export](#gguf-export-llamacpp) 繧貞盾辣ｧ縺励※縺上□縺輔＞縲ゅヱ繝・け縺輔ｌ縺・
-`U8` 謌先棡迚ｩ縺ｯ GGUF 縺ｧ縺ｯ縺ｪ縺上〕lama.cpp 縺ｧ縺ｯ繝ｭ繝ｼ繝峨〒縺阪∪縺帙ｓ縲・
+`pack` は Mixtral のテンソル名を維持します。expert の `*.weight` はパック済みコードの
+フラットな `U8` ブロブになり、`<name>.scale` / `<name>.zero`（`F32`）が付随します。`quant_manifest.json`
+にはビット数、グループサイズ、元の形状、パック後のバイト数、往復の誤差上限が記録されます。
+llama.cpp が実際にロードできるファイルについては [GGUF export](#gguf-export-llamacpp) を参照してください。パックされた
+`U8` 成果物は GGUF ではなく、llama.cpp ではロードできません。
 
-### 繝｢繝・Ν蜈ｨ菴薙・ `auto`
+### モデル全体の `auto`
 
-`allocate`/`squeeze` 縺ｯ 1 繝ｬ繧､繝､繧定ｧ｣譫舌＠縺ｾ縺吶Ａauto` 縺ｯ繝ｬ繧､繝､縺斐→縺ｮ謇倶ｽ懈･ｭ繧偵↑縺上＠縺ｾ縺・
+`allocate`/`squeeze` は 1 レイヤを解析します。`auto` はレイヤごとの手作業をなくします:
 
-1. **discover**: `mlp.experts.{e}.*` 繝・Φ繧ｽ繝ｫ繧呈戟縺､繝ｬ繧､繝､繧偵☆縺ｹ縺ｦ・医・繝・ム繝ｼ縺ｮ縺ｿ縺ｧ・画､懷・縺励・
-   菴募玖ｦ九▽縺代◆縺九ｒ蝣ｱ蜻翫＠縺ｾ縺吶・
-2. **hidden states** 縺ｯ `--hidden-dir` 縺九ｉ蜿門ｾ励＠縲√Ξ繧､繝､縺斐→縺ｫ 1 繝輔ぃ繧､繝ｫ縺ｨ縺励∪縺・
-   ・・layer{N}.npy`縲√∪縺溘・繧ｭ繝ｼ `h` 縺区怙蛻昴・繧ｭ繝ｼ繧呈戟縺､ `layer{N}.npz`・峨ゅヵ繧｡繧､繝ｫ縺後↑縺・ｴ蜷医・
-   繝上・繝峨お繝ｩ繝ｼ縺ｧ縺吶Ａ--allow-synthetic` 繧呈欠螳壹＠縺溷ｴ蜷医□縺代√す繝ｼ繝我ｻ倥″縺ｮ豁｣隕丈ｹｱ謨ｰ繧ｵ繝ｳ繝励Ν縺御ｽｿ繧上ｌ縲・
-   **縺薙ｌ繧峨・繧ｳ繝ｼ繝代せ縺ｮ邨ｱ險磯㍼縺ｧ縺ｯ縺ｪ縺・葎縺ｮ隴ｦ蜻・*縺悟・縺ｾ縺吶・
-3. **繝ｬ繧､繝､縺斐→**: 鬆ｻ蠎ｦ繝吶け繝医Ν縺ｯ oracle 蜑ｲ繧雁ｽ薙※・・oracle.py`・峨・
-   `D_e(b)` / `bytes_e(b)` 縺ｯ `allocate.distortion_table` 縺ｧ豎ゅａ縺ｾ縺吶・
-4. **蜊倅ｸ縺ｮ繧ｰ繝ｭ繝ｼ繝舌Ν縺ｪ water-filling** 繧偵√☆縺ｹ縺ｦ縺ｮ `(layer, expert, bits)` 蛟呵｣懊↓蟇ｾ縺励※
-   1 縺､縺ｮ `--budget-bytes`・・12GB`縲～12GiB`縲～512M`縲～1.5e9` 繧貞女縺台ｻ倥￠・峨・繧ゅ→縺ｧ陦後＞縺ｾ縺吶ょ推 expert 縺ｯ
-   險ｱ縺輔ｌ繧区怙蟆上・繝薙ャ繝亥ｹ・°繧牙ｧ九∪繧翫∝推繧ｹ繝・ャ繝励〒縺ｯ霑ｽ蜉繝舌う繝医≠縺溘ｊ縺ｮ
-   `freq_eﾂｷ(D_e(b_old)竏奪_e(b_new))` 縺梧怙濶ｯ縺ｮ繧｢繝・・繧ｰ繝ｬ繝ｼ繝峨ｒ雉ｼ蜈･縺励∪縺吶よｬ｡縺ｫ濶ｯ縺・
-   繧｢繝・・繧ｰ繝ｬ繝ｼ繝峨′蜿弱∪繧峨↑縺上↑縺｣縺滓凾轤ｹ縺ｧ蛛懈ｭ｢縺励∪縺吶ゅ％繧後・繝ｬ繧､繝､縺斐→縺ｮ豈比ｾ矩・蛻・〒縺ｯ縺ｪ縺上√Ξ繧､繝､讓ｪ譁ｭ縺ｧ縺吶・
-5. **`--auto-k`** 縺ｯ蝗ｺ螳壼､縺ｮ莉｣繧上ｊ縺ｫ繝ｬ繧､繝､縺斐→縺ｫ `k` 繧帝∈縺ｳ縺ｾ縺吶よｭ｣遒ｺ縺ｪ隕丞援縺ｯ谺｡縺ｮ縺ｨ縺翫ｊ縺ｧ縺吶・
-   `g_k = (err(k竏・) 竏・err(k)) / (active_bytes(k) 竏・active_bytes(k竏・))` 縺ｧ縲∵怏蜉ｹ繝舌う繝医・
-   4 繝薙ャ繝磯∈謚樊凾縺ｮ蛟､縺ｧ隧穂ｾ｡縺励∪縺吶ょ・ `g_k` 縺ｮ繝｢繝・Ν蜈ｨ菴薙・荳ｭ螟ｮ蛟､縺後＠縺阪＞蛟､縺ｨ縺ｪ繧翫・
-   蜷・Ξ繧､繝､縺ｯ `g_k >= median` 繧呈ｺ縺溘☆**譛螟ｧ**縺ｮ `k` 繧呈治逕ｨ縺励∪縺吶Ａ--auto-k` 謖・ｮ壽凾縺ｯ `--top-k`
-   縺ｯ辟｡隕悶＆繧後∪縺吶・
-6. **`--plan-out`**・域里螳壹・ `fmoe_auto_plan.json`・峨・
-   `{"layers": [{"layer", "E", "k", "rows": [{"expert", "freq", "bits", ...}]}]}` 繧呈嶌縺榊・縺励∪縺吶・
-   縺薙ｌ縺ｯ `pack.load_plan` 縺後◎縺ｮ縺ｾ縺ｾ蜿励￠莉倥￠繧句ｽ｢蠑上↑縺ｮ縺ｧ縲～pack --plan` 縺ｧ蜷後§繝薙ャ繝医ｒ蜀咲樟縺ｧ縺阪∪縺吶・
-7. **`--pack-out DIR`** 繧呈欠螳壹☆繧九→縲√◎縺ｮ plan 繧偵ヱ繝・け縺励～--dir` 縺ｫ蟇ｾ縺励※ `dequant_check` 繧貞ｮ溯｡後＠縺ｦ
-   譛謔ｪ縺ｮ繝・Φ繧ｽ繝ｫ縺ｨ縺ｨ繧ゅ↓ `PASS`/`FAIL` 繧定｡ｨ遉ｺ縺励∪縺呻ｼ・AIL 譎ゅ・邨ゆｺ・さ繝ｼ繝・1・峨・
+1. **discover**: `mlp.experts.{e}.*` テンソルを持つレイヤをすべて（ヘッダーのみで）検出し、
+   何個見つけたかを報告します。
+2. **hidden states** は `--hidden-dir` から取得し、レイヤごとに 1 ファイルとします
+   （`layer{N}.npy`、またはキー `h` か最初のキーを持つ `layer{N}.npz`）。ファイルがない場合は
+   ハードエラーです。`--allow-synthetic` を指定した場合だけ、シード付きの正規乱数サンプルが使われ、
+   **これらはコーパスの統計量ではない旨の警告**が出ます。
+3. **レイヤごと**: 頻度ベクトルは oracle 割り当て（`oracle.py`）、
+   `D_e(b)` / `bytes_e(b)` は `allocate.distortion_table` で求めます。
+4. **単一のグローバルな water-filling** を、すべての `(layer, expert, bits)` 候補に対して
+   1 つの `--budget-bytes`（`12GB`、`12GiB`、`512M`、`1.5e9` を受け付け）のもとで行います。各 expert は
+   許される最小のビット幅から始まり、各ステップでは追加バイトあたりの
+   `freq_e·(D_e(b_old)−D_e(b_new))` が最良のアップグレードを購入します。次に良い
+   アップグレードが収まらなくなった時点で停止します。これはレイヤごとの比例配分ではなく、レイヤ横断です。
+5. **`--auto-k`** は固定値の代わりにレイヤごとに `k` を選びます。正確な規則は次のとおりです。
+   `g_k = (err(k−1) − err(k)) / (active_bytes(k) − active_bytes(k−1))` で、有効バイトは
+   4 ビット選択時の値で評価します。全 `g_k` のモデル全体の中央値がしきい値となり、
+   各レイヤは `g_k >= median` を満たす**最大**の `k` を採用します。`--auto-k` 指定時は `--top-k`
+   は無視されます。
+6. **`--plan-out`**（既定は `fmoe_auto_plan.json`）は
+   `{"layers": [{"layer", "E", "k", "rows": [{"expert", "freq", "bits", ...}]}]}` を書き出します。
+   これは `pack.load_plan` がそのまま受け付ける形式なので、`pack --plan` で同じビットを再現できます。
+7. **`--pack-out DIR`** を指定すると、その plan をパックし、`--dir` に対して `dequant_check` を実行して
+   最悪のテンソルとともに `PASS`/`FAIL` を表示します（FAIL 時は終了コード 1）。
 
-陦ｨ縺ｫ縺ｯ**繝輔ぃ繧､繝ｫ縺ｮ繝舌う繝域焚**・医メ繧ｧ繝・け繝昴う繝ｳ繝医し繧､繧ｺ・峨→**繝医・繧ｯ繝ｳ縺ゅ◆繧翫・譛牙柑繝舌う繝域焚**
-・・ﾎ｣ freq_eﾂｷbytes_e`縲∝ｮ滄圀縺ｫ隗ｦ繧後ｋ蟶ｯ蝓溷ｹ・〒縲～ﾎ｣ freq_e = k`・峨′蛻･縲・↓陦ｨ遉ｺ縺輔ｌ縲・
-縺輔ｉ縺ｫ繝ｬ繧､繝､縺斐→縺ｮ繝薙ャ繝医ヲ繧ｹ繝医げ繝ｩ繝繧ょ・縺ｾ縺吶Ａ--json` 縺ｯ繧ｵ繝槭Μ蜈ｨ菴薙ｒ繝繝ｳ繝励＠縺ｾ縺吶・
-雋ｪ谺ｲ縺ｪ繧｢繝・・繧ｰ繝ｬ繝ｼ繝蛾・ｺ上・莠育ｮ励↓萓晏ｭ倥＠縺ｪ縺・◆繧√∽ｺ育ｮ励ｒ蠅励ｄ縺吶→蟶ｸ縺ｫ
-蜷後§繝励Ξ繝輔ぅ繝・け繧ｹ縺悟ｻｶ髟ｷ縺輔ｌ縲・㍾縺ｿ莉倥″豁ｪ縺ｿ縺ｯ莠育ｮ励↓蟇ｾ縺励※蜊倩ｪｿ髱槫｢怜刈縺ｫ縺ｪ繧翫∪縺吶・
+表には**ファイルのバイト数**（チェックポイントサイズ）と**トークンあたりの有効バイト数**
+（`Σ freq_e·bytes_e`、実際に触れる帯域幅で、`Σ freq_e = k`）が別々に表示され、
+さらにレイヤごとのビットヒストグラムも出ます。`--json` はサマリ全体をダンプします。
+貪欲なアップグレード順序は予算に依存しないため、予算を増やすと常に
+同じプレフィックスが延長され、重み付き歪みは予算に対して単調非増加になります。
 
-### 繝｡繝｢繝ｪ髫主ｱ､縺ｸ縺ｮ驟咲ｽｮ・・place`・・
+### メモリ階層への配置（`place`）
 
-`auto` 縺ｯ蜷・expert 縺・*菴輔ン繝・ヨ**縺ｫ縺ｪ繧九°繧呈ｱｺ繧√∪縺吶Ａplace` 縺ｯ**繝舌う繝医′縺ｩ縺薙↓菴上・縺・*繧呈ｱｺ繧√∪縺吶・
-縺薙ｌ縺ｯ Strata 鬚ｨ繝励Λ繝ｳ縺ｮ繧ゅ≧蜊雁・縺ｧ縺吶Ａk << E` 縺ｧ縺ｯ繝医・繧ｯ繝ｳ縺斐→縺ｫ隗ｦ繧後ｋ expert 縺ｯ繧上★縺九↑縺ｮ縺ｧ縲・
-27B 邏壹・ MoE 縺ｯ繝帙ャ繝医↑ expert 繧・GPU 縺ｫ蟶ｸ鬧舌＆縺帙∵ｮ九ｊ繧・PCIe 邨檎罰縺ｧ RAM 縺九ｉ繧ｹ繝医Μ繝ｼ繝溘Φ繧ｰ縺励・
-譛ｫ蟆ｾ縺ｯ SSD 縺ｫ鄂ｮ縺代∪縺吶・
+`auto` は各 expert が**何ビット**になるかを決めます。`place` は**バイトがどこに住むか**を決めます。
+これは Strata 風プランのもう半分です。`k << E` ではトークンごとに触れる expert はわずかなので、
+27B 級の MoE はホットな expert を GPU に常駐させ、残りを PCIe 経由で RAM からストリーミングし、
+末尾は SSD に置けます。
 
 ```powershell
 python -m dense2moe place --dir .\my_moe --hidden-dir .\acts -k 2 `
@@ -206,38 +215,38 @@ python -m dense2moe place --dir .\my_moe --hidden-dir .\acts --joint `
     --bits-options 2,3,4,6,8 --max-distortion 0.02
 ```
 
-繧ｳ繧ｹ繝医Δ繝・Ν縺ｯ譏守､ｺ縺吶ｋ縺ｨ谺｡縺ｮ縺ｨ縺翫ｊ縺ｧ縺・
+コストモデルは明示すると次のとおりです:
 
 ```
 expected_ms_per_token = 1e3 * sum_e freq_e * bytes_e / bw(tier_e)
 ```
 
-縺薙％縺ｧ `freq_e` 縺ｯ `auto` 縺御ｽｿ縺・・縺ｨ蜷後§ oracle 縺ｮ top-k 蜑ｲ繧雁ｽ薙※・・sum_e freq_e = k`・峨°繧峨・
-`bytes_e` 縺ｯ `pack` 縺ｮ蠑擾ｼ・ceil(numel*bits/8)` 縺ｮ繧ｳ繝ｼ繝峨ヰ繧､繝・+ 繧ｰ繝ｫ繝ｼ繝励≠縺溘ｊ 8 B縲・
-bias 縺ｯ逕溘・ f32・峨〒險育ｮ励＠縺ｾ縺吶る嚴螻､縺ｯ VRAM・・--vram-bw`・峨￣CIe 繝ｪ繝ｳ繧ｯ邨檎罰縺ｧ蛻ｰ驕斐☆繧・RAM
-・亥ｮ溷柑蟶ｯ蝓・`min(--ram-bw, --pcie-bw)`・峨ヾSD・・--ssd-bw`・峨〒縺吶ょｮｹ驥上・
-`8GB` / `64GB` / `1.2TB`・・0 騾ｲ・峨∪縺溘・ `GiB`・・ 騾ｲ・峨ｒ `auto.parse_bytes` 邨檎罰縺ｧ蜿励￠莉倥￠縺ｾ縺吶・
+ここで `freq_e` は `auto` が使うのと同じ oracle の top-k 割り当て（`sum_e freq_e = k`）から、
+`bytes_e` は `pack` の式（`ceil(numel*bits/8)` のコードバイト + グループあたり 8 B、
+bias は生の f32）で計算します。階層は VRAM（`--vram-bw`）、PCIe リンク経由で到達する RAM
+（実効帯域 `min(--ram-bw, --pcie-bw)`）、SSD（`--ssd-bw`）です。容量は
+`8GB` / `64GB` / `1.2TB`（10 進）または `GiB`（2 進）を `auto.parse_bytes` 経由で受け付けます。
 
-**2 縺､縺ｮ隕狗ｩ阪ｂ繧翫′蟶ｸ縺ｫ陦ｨ遉ｺ縺輔ｌ**縲∫援譁ｹ縺後ｂ縺・援譁ｹ縺ｮ莉｣繧上ｊ縺ｫ縺ｪ繧九％縺ｨ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・k-hot*
-・医ヨ繝ｼ繧ｯ繝ｳ縺悟ｮ滄圀縺ｫ隗ｦ繧後ｋ繝舌う繝域焚縲～sum freq_e = k`・峨→ *all-experts-hit*・亥・ expert 繧・
-1 蝗槭★縺､隱ｭ繧謔ｲ隕ｳ逧・↑荳企剞・峨〒縺吶ょ推髫主ｱ､縺ｫ縺､縺・※繧・expert 謨ｰ縲√ヰ繧､繝域焚縲√ョ繧ｳ繝ｼ繝我ｽ懈･ｭ縺ｮ
-蜑ｲ蜷医［s/token 縺悟・縺ｾ縺吶・
+**2 つの見積もりが常に表示され**、片方がもう片方の代わりになることはありません。*k-hot*
+（トークンが実際に触れるバイト数、`sum freq_e = k`）と *all-experts-hit*（全 expert を
+1 回ずつ読む悲観的な上限）です。各階層についても expert 数、バイト数、デコード作業の
+割合、ms/token が出ます。
 
-`--hardware auto` 縺ｯ邱・RAM・・in32 `GlobalMemoryStatusEx`縲～/proc/meminfo`縲・
-縺ｾ縺溘・ `sysconf`・峨→ NVIDIA VRAM・・nvidia-smi`・峨ｒ隱ｿ縺ｹ縲∵､懷・邨先棡繧定｡ｨ遉ｺ縺励∪縺吶・
-讀懷・縺ｫ螟ｱ謨励＠縺溷ｴ蜷医・繝峨く繝･繝｡繝ｳ繝郁ｨ倩ｼ峨・譌｢螳壼､・・RAM 8 GB縲ヽAM 64 GB・峨↓繝輔か繝ｼ繝ｫ繝舌ャ繧ｯ縺励・
-縺昴・譌ｨ繧定｡ｨ遉ｺ縺励∪縺吶Ａ--reserve-vram` 縺ｯ dense 縺ｮ谿九ｊ・・ttention/embeddings縲ゅ％縺ｮ繝励Λ繝ｳ繝翫・
-繝｢繝・Ν蛹悶＠縺ｦ縺・∪縺帙ｓ・峨・蛻・ｒ VRAM 莠育ｮ励°繧牙ｷｮ縺怜ｼ輔″縺ｾ縺吶・
+`--hardware auto` は総 RAM（Win32 `GlobalMemoryStatusEx`、`/proc/meminfo`、
+または `sysconf`）と NVIDIA VRAM（`nvidia-smi`）を調べ、検出結果を表示します。
+検出に失敗した場合はドキュメント記載の既定値（VRAM 8 GB、RAM 64 GB）にフォールバックし、
+その旨を表示します。`--reserve-vram` は dense の残り（attention/embeddings。このプランナは
+モデル化していません）の分を VRAM 予算から差し引きます。
 
-蜑ｲ繧雁ｽ薙※縺ｯ**fractional-knapsack 縺ｮ雋ｪ谺ｲ豕・*縺ｧ縺ゅｊ縲∝宍蟇・↑譛驕ｩ隗｣縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲Ｆxpert 縺ｯ
-`freq_e / bytes_e` 縺ｧ荳ｦ縺ｹ繧峨ｌ縲√∪縺蜿弱∪繧九↑繧・VRAM縲∵ｬ｡縺ｫ RAM縲∵ｬ｡縺ｫ SSD 縺ｸ縺ｨ驟咲ｽｮ縺輔ｌ縲・
-陦ｨ縺ｫ縺ｯ縺昴・豕ｨ諢乗嶌縺阪′邨先棡縺ｨ縺ｨ繧ゅ↓陦ｨ遉ｺ縺輔ｌ縺ｾ縺吶Ａ--joint` 縺ｯ蜈ｨ expert 繧定ｨｱ縺輔ｌ繧区怙螟ｧ繝薙ャ繝亥ｹ・°繧・
-蟋九ａ縲～--max-distortion`・域里螳壹・ `--plan-in`/uniform `--bits` 縺ｮ繝吶・繧ｹ繝ｩ繧､繝ｳ豁ｪ縺ｿ縲Ａallocate` 縺ｨ蜷後§
-`D_e(b)` 陦ｨ・峨ｒ縲√Α繝ｪ遘偵ｒ譛繧らｨｼ縺舌ン繝・ヨ繝繧ｦ繝ｳ繧ｰ繝ｬ繝ｼ繝峨↓雋ｻ繧・＠縲∝推繧ｹ繝・ャ繝怜ｾ後↓髫主ｱ､蛻・牡繧・
-蜀崎ｨ育ｮ励＠縺ｾ縺吶よｭｩ縺・◆ Pareto 繝輔Ο繝ｳ繝・ぅ繧｢繧定｡ｨ遉ｺ縺励∵怙螟ｧ繝薙ャ繝亥ｹ・〒繧ゆｸ企剞繧呈ｺ縺溘○縺ｪ縺・ｴ蜷医・
-逅・罰繧剃ｻ倥￠縺ｦ諡貞凄縺励∪縺吶・
+割り当ては**fractional-knapsack の貪欲法**であり、厳密な最適解ではありません。expert は
+`freq_e / bytes_e` で並べられ、まだ収まるなら VRAM、次に RAM、次に SSD へと配置され、
+表にはその注意書きが結果とともに表示されます。`--joint` は全 expert を許される最大ビット幅から
+始め、`--max-distortion`（既定は `--plan-in`/uniform `--bits` のベースライン歪み。`allocate` と同じ
+`D_e(b)` 表）を、ミリ秒を最も稼ぐビットダウングレードに費やし、各ステップ後に階層分割を
+再計算します。歩いた Pareto フロンティアを表示し、最大ビット幅でも上限を満たせない場合は
+理由を付けて拒否します。
 
-`--out`・域里螳壹・ `fmoe_place.json`・峨・ `fmoe-place-v1` 繧呈嶌縺榊・縺励∪縺・
+`--out`（既定は `fmoe_place.json`）は `fmoe-place-v1` を書き出します:
 
 ```json
 {"format": "fmoe-place-v1",
@@ -252,22 +261,22 @@ bias 縺ｯ逕溘・ f32・峨〒險育ｮ励＠縺ｾ縺吶る嚴螻､縺ｯ
  "caveat": "model-based estimate ... NOT measured tok/s"}
 ```
 
-繝・Φ繧ｽ繝ｫ縺斐→縺ｮ `bits`/`tier`/`bytes` 繧ｨ繝ｳ繝医Μ縺後Λ繝ｳ繧ｿ繧､繝縺ｫ蠢・ｦ√↑諠・ｱ縺ｧ縲～hardware`
-繝悶Ο繝・け縺ｫ縺ｯ菴ｿ逕ｨ縺励◆蜈ｨ螳ｹ驥上→蟶ｯ蝓溘′險倬鹸縺輔ｌ繧九◆繧√√・繝ｩ繝ｳ繧貞・迴ｾ縺ｧ縺阪∪縺吶・
+テンソルごとの `bits`/`tier`/`bytes` エントリがランタイムに必要な情報で、`hardware`
+ブロックには使用した全容量と帯域が記録されるため、プランを再現できます。
 
-`examples/place_27b_estimate.py` 縺ｯ蜷後§繧ｵ繧､繧ｺ險育ｮ・蜑ｲ繧雁ｽ薙※髢｢謨ｰ繧貞・髢九＆繧後※縺・ｋ 27B 縺ｮ
-蠖｢迥ｶ縺ｫ蟇ｾ縺励※螳溯｡後＠縺ｾ縺呻ｼ医メ繧ｧ繝・け繝昴う繝ｳ繝井ｸ崎ｦ・ｼ峨ゅ％繧後・螳滓ｸｬ縺ｧ縺ｯ縺ｪ縺・
-萓狗､ｺ縺ｧ縺・
+`examples/place_27b_estimate.py` は同じサイズ計算/割り当て関数を公開されている 27B の
+形状に対して実行します（チェックポイント不要）。これは実測ではなく
+例示です:
 
 ```powershell
 python examples\place_27b_estimate.py
 ```
 
-## GGUF 繧ｨ繧ｯ繧ｹ繝昴・繝茨ｼ・lama.cpp・・
+## GGUF エクスポート（llama.cpp）
 
-`convert` 縺ｯ Mixtral 蠖｢蠑上・ MoE 繧呈嶌縺榊・縺励∪縺吶′縲√ユ繝ｳ繧ｽ繝ｫ蜷阪・*迢ｬ閾ｪ*縺ｮ繧ゅ・
-・・mlp.experts.E.gate_proj.weight`・峨〒縲∝・繝ｬ繧､繝､縺ｮ繝励Ξ繝輔ぅ繝・け繧ｹ縺御ｻ倥″縺ｾ縺吶Ｍlama.cpp 縺ｯ縺昴ｌ繧定ｪｭ繧√↑縺・◆繧√・
-繝輔か繝ｼ繝槭ャ繝医ｒ蜀榊ｮ溯｣・☆繧倶ｻ｣繧上ｊ縺ｫ蝠城｡後ｒ荳頑ｵ√↓貂｡縺・3 縺､縺ｮ繧ｳ繝槭Φ繝峨′縺ゅｊ縺ｾ縺・
+`convert` は Mixtral 形式の MoE を書き出しますが、テンソル名は*独自*のもの
+（`mlp.experts.E.gate_proj.weight`）で、元レイヤのプレフィックスが付きます。llama.cpp はそれを読めないため、
+フォーマットを再実装する代わりに問題を上流に渡す 3 つのコマンドがあります:
 
 ```powershell
 # 1. converted dir -> canonical HF-Mixtral layout (renames only, streamed)
@@ -280,30 +289,30 @@ python -m dense2moe export-gguf --dir .\my_moe --out .\my_moe.gguf --expert-scal
 python -m dense2moe gguf-check --gguf .\my_moe.gguf --prompt "hello" --n-predict 4
 ```
 
-### 2 縺､縺ｮ繧ｨ繧ｯ繧ｹ繝昴・繝医Δ繝ｼ繝峨→縲∝ｮ滄圀縺ｫ蜿ｯ閭ｽ縺ｪ縺薙→
+### 2 つのエクスポートモードと、実際に可能なこと
 
-llama.cpp 縺ｫ縺ｯ Llama/Mistral 繝輔ぃ繝溘Μ・・block_sparse_moe`・峨＿wen3・・LLM_ARCH_QWEN3MOE`・峨・
-縺昴＠縺ｦ Llama 蠖｢迥ｶ縺ｮ DeepSeek-LLM 蜷代￠縺ｮ MoE 繧ｰ繝ｩ繝輔′縺ゅｊ縺ｾ縺吶・PT-2縲：alcon/Bloom縲｀PT縲。ERT縲ゝ5縲・
-Phi-3縲；PT-NeoX縲；emma縲√◎縺励※ *dense 縺ｪ Qwen2* 縺ｯ縲‥ense 蟆ら畑繧ｰ繝ｩ繝輔°縲・
-dense 繝√ぉ繝・け繝昴う繝ｳ繝医↓縺ｯ蟄伜惠縺励↑縺・ユ繝ｳ繧ｽ繝ｫ繧貞ｿ・ｦ√→縺吶ｋ縺溘ａ縲√勲oE縲阪→繝ｩ繝吶Ν莉倥￠縺励◆
-繝輔ぃ繧､繝ｫ縺ｯ蜍穂ｽ懊＠縺ｾ縺帙ｓ縲ゅ＠縺溘′縺｣縺ｦ `export-gguf --mode` 縺ｫ縺ｯ 2 縺､縺ｮ豁｣逶ｴ縺ｪ遲斐∴縺後≠繧翫∪縺・
+llama.cpp には Llama/Mistral ファミリ（`block_sparse_moe`）、Qwen3（`LLM_ARCH_QWEN3MOE`）、
+そして Llama 形状の DeepSeek-LLM 向けの MoE グラフがあります。GPT-2、Falcon/Bloom、MPT、BERT、T5、
+Phi-3、GPT-NeoX、Gemma、そして *dense な Qwen2* は、dense 専用グラフか、
+dense チェックポイントには存在しないテンソルを必要とするため、「MoE」とラベル付けした
+ファイルは動作しません。したがって `export-gguf --mode` には 2 つの正直な答えがあります:
 
-| mode | 譖ｸ縺榊・縺輔ｌ繧九ｂ縺ｮ | 驕ｩ逕ｨ蟇ｾ雎｡ |
+| mode | 書き出されるもの | 適用対象 |
 | --- | --- | --- |
-| `moe` | Mixtral 繝ｬ繧､繧｢繧ｦ繝茨ｼ・arch=llama`・峨∪縺溘・ Qwen3MoE縲ゅ←縺｡繧峨ｂ `n_expert=E` | llama / mistral / smollm / olmo / qwen3 (`qwen3moe`) / deepseek-llm (`arch=llama`) |
-| `collapsed` | dense 繝｢繝・Ν繧・*蜈・・** HF 繝ｬ繧､繧｢繧ｦ繝医↓謌ｻ縺励√◎縺ｮ繝輔ぃ繝溘Μ縺ｮ llama.cpp 繝上Φ繝峨Λ縺ｧ謇ｱ縺・| gpt2, falcon, mpt, bert, t5, phi3, gpt_neox, gemma, **qwen2 / qwen2.5** |
-MoE 縺ｮ繧ｿ繝ｼ繧ｲ繝・ヨ縺ｯ險倬鹸縺輔ｌ縺溷・縺ｮ `model_type` 縺九ｉ驕ｸ縺ｳ縺ｾ縺吶Ｅense 縺ｪ Qwen3 縺ｯ
-`q_norm`/`k_norm` 繧呈戟縺｡ `qwen3moe` 縺ｫ蟇ｾ蠢懊＠縺ｾ縺呻ｼ亥ｮ溯ｨｼ貂医∩: PPL 17.4643 蟇ｾ dense
-17.4652・峨Ｅense 縺ｪ Qwen2 縺ｯ `qwen2moe` 縺ｫ**蟇ｾ蠢懊＠縺ｾ縺帙ｓ**縲ゅ◎縺ｮ繧ｰ繝ｩ繝輔・蜈ｱ譛・expert
-・・ffn_gate_inp_shexp` + 3 縺､縺ｮ SHeXP 陦悟・・峨ｒ蠢・ｦ√→縺励‥ense 繝√ぉ繝・け繝昴う繝ｳ繝医↓縺ｯ
-縺昴ｌ縺後≠繧翫∪縺帙ｓ縲ょ粋謌舌＠縺溷・繧ｼ繝ｭ縺ｮ蜈ｱ譛・expert 縺ｯ繝ｭ繝ｼ繝峨〒縺阪∪縺励◆縺後｜12777 縺ｧ
-NaN 繝ｭ繧ｸ繝・ヨ繧貞・縺励∪縺励◆縲ょｹ・1 縺ｨ繝√Ε繝ｳ繧ｯ蟷・〒縲〈/k/v 縺ｮ attention bias 縺ゅｊ繝ｻ縺ｪ縺励・荳｡譁ｹ縲・
-`expert_scale` 1 縺ｨ 4 縺ｧ遒ｺ隱肴ｸ医∩縺ｧ縺吶ゅ◎縺ｮ縺溘ａ `qwen2moe` 縺ｯ縺昴・險ｼ諡縺ｨ縺ｨ繧ゅ↓
-諡貞凄縺励‥ense 縺ｪ Qwen2/Qwen2.5 縺ｯ collapsed 縺ｨ縺励※繧ｨ繧ｯ繧ｹ繝昴・繝医＠縺ｾ縺吶２wen MoE 繧・
-*螳滄圀縺ｫ*譖ｸ縺榊・縺吝ｴ蜷医》ied embeddings・・lm_head` 縺ｪ縺暦ｼ峨・ `embed_tokens` 縺九ｉ
-`lm_head.weight` 縺ｨ縺励※螳滉ｽ灘喧縺励∪縺呻ｼ亥酔縺倩｡悟・縺ｧ縺呻ｼ峨ゅげ繝ｩ繝輔′譏守､ｺ逧・↑蜃ｺ蜉帙ユ繝ｳ繧ｽ繝ｫ繧・
-繝ｭ繝ｼ繝峨☆繧九◆繧√〒縺吶・eepSeek-V2/V3 縺ｯ蟇ｾ雎｡螟悶〒縺吶・LA 縺ｫ縺ｯ Mixtral/Qwen 縺ｮ繧ｹ繝ｭ繝・ヨ縺後↑縺上・
-縺昴ｂ縺昴ｂ dense 繝√ぉ繝・け繝昴う繝ｳ繝医↓ MLA 繝・Φ繧ｽ繝ｫ縺後≠繧翫∪縺帙ｓ縲・
+| `moe` | Mixtral レイアウト（`arch=llama`）または Qwen3MoE。どちらも `n_expert=E` | llama / mistral / smollm / olmo / qwen3 (`qwen3moe`) / deepseek-llm (`arch=llama`) |
+| `collapsed` | dense モデルを**元の** HF レイアウトに戻し、そのファミリの llama.cpp ハンドラで扱う | gpt2, falcon, mpt, bert, t5, phi3, gpt_neox, gemma, **qwen2 / qwen2.5** |
+MoE のターゲットは記録された元の `model_type` から選びます。dense な Qwen3 は
+`q_norm`/`k_norm` を持ち `qwen3moe` に対応します（実証済み: PPL 17.4643 対 dense
+17.4652）。dense な Qwen2 は `qwen2moe` に**対応しません**。そのグラフは共有 expert
+（`ffn_gate_inp_shexp` + 3 つの SHeXP 行列）を必要とし、dense チェックポイントには
+それがありません。合成した全ゼロの共有 expert はロードできましたが、b12777 で
+NaN ロジットを出しました。幅 1 とチャンク幅で、q/k/v の attention bias あり・なしの両方、
+`expert_scale` 1 と 4 で確認済みです。そのため `qwen2moe` はその証拠とともに
+拒否し、dense な Qwen2/Qwen2.5 は collapsed としてエクスポートします。Qwen MoE を
+*実際に*書き出す場合、tied embeddings（`lm_head` なし）は `embed_tokens` から
+`lm_head.weight` として実体化します（同じ行列です）。グラフが明示的な出力テンソルを
+ロードするためです。DeepSeek-V2/V3 は対象外です。MLA には Mixtral/Qwen のスロットがなく、
+そもそも dense チェックポイントに MLA テンソルがありません。
 
 ```powershell
 python -m dense2moe export-gguf --matrix                           # the whole capability matrix
@@ -312,123 +321,123 @@ python -m dense2moe export-gguf --dir .\my_moe --out .\my_moe.gguf --mode moe
 python -m dense2moe collapse --dir .\gpt2_moe --out .\gpt2_dense   # inverse surgery, no GGUF
 ```
 
-`--mode auto`・域里螳夲ｼ峨・繝ｩ繝ｳ繧ｿ繧､繝縺ｫ繧ｰ繝ｩ繝輔′縺ゅｋ蝣ｴ蜷医□縺・`moe` 繧帝∈縺ｳ縲√◎繧御ｻ･螟悶・
-`collapsed` 縺ｨ縺励※逅・罰繧定｡ｨ遉ｺ縺励∪縺吶・PT-2 縺ｮ繧ｽ繝ｼ繧ｹ縺ｫ蟇ｾ縺励※ `--mode moe` 繧定ｦ∵ｱゅ☆繧九→縲・
-繝ｭ繝ｼ繝峨〒縺阪↑縺・ヵ繧｡繧､繝ｫ繧呈嶌縺丈ｻ｣繧上ｊ縺ｫ縲√ヵ繧｡繝溘Μ縲∫炊逕ｱ縲√・繝医Μ繧ｯ繧ｹ繧堤､ｺ縺励※螟ｱ謨励＠縺ｾ縺吶・
+`--mode auto`（既定）はランタイムにグラフがある場合だけ `moe` を選び、それ以外は
+`collapsed` として理由を表示します。GPT-2 のソースに対して `--mode moe` を要求すると、
+ロードできないファイルを書く代わりに、ファミリ、理由、マトリクスを示して失敗します。
 
-collapsed 繝｢繝ｼ繝峨・繝繧ｦ繝ｳ繧ｰ繝ｬ繝ｼ繝峨〒縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲ょ酔縺倥Δ繝・Ν縺ｧ縺ゅｊ縲√◎繧後ｉ縺ｮ繝輔ぃ繝溘Μ縺ｧ
-*螳溯｡悟庄閭ｽ縺ｪ* GGUF 繧貞ｾ励ｋ蜚ｯ荳縺ｮ譁ｹ豕輔〒縺吶ょｾ蠕ｩ縺ｯ繝薙ャ繝亥宍蟇・〒縺吶Ａcollapse` 縺ｯ expert 蛻・牡縲・
-陦悟・縺ｮ蜷代″縲√ユ繝ｳ繧ｽ繝ｫ蜷阪ｒ蜈・↓謌ｻ縺吶◆繧・ｼ・tests/test_export_modes.py` 蜿ら・・峨・
-繧ｨ繧ｯ繧ｹ繝昴・繝医＆繧後◆ dense 繝｢繝・Ν縺ｯ霑台ｼｼ縺ｧ縺ｯ縺ｪ縺丞・縺ｮ繝√ぉ繝・け繝昴う繝ｳ繝医◎縺ｮ繧ゅ・縺ｧ縺吶・
+collapsed モードはダウングレードではありません。同じモデルであり、それらのファミリで
+*実行可能な* GGUF を得る唯一の方法です。往復はビット厳密です。`collapse` は expert 分割、
+行列の向き、テンソル名を元に戻すため（`tests/test_export_modes.py` 参照）、
+エクスポートされた dense モデルは近似ではなく元のチェックポイントそのものです。
 
-縺昴ｌ縺ｧ繧ょ・縺上お繧ｯ繧ｹ繝昴・繝医〒縺阪↑縺・ｂ縺ｮ縺ｨ縲√◎縺ｮ逅・罰:
+それでも全くエクスポートできないものと、その理由:
 
-* **BERT** - GGUF 縺ｯ繝薙Ν繝峨・繝ｭ繝ｼ繝峨〒縺阪∪縺吶′縲〕lama.cpp 縺ｮ BERT 繧ｰ繝ｩ繝輔・
-  causal-LM 繝倥ャ繝峨ｒ謖√◆縺ｪ縺・沂繧∬ｾｼ縺ｿ繧ｨ繝ｳ繧ｳ繝ｼ繝縺ｧ縺吶Ａllama-cli`/`llama-perplexity`
-  縺九ｉ繧ｵ繝ｳ繝励Μ繝ｳ繧ｰ縺ｧ縺阪∪縺帙ｓ・・llama-embedding` 繧剃ｽｿ縺｣縺ｦ縺上□縺輔＞・峨・
-* **T5** - llama.cpp 縺梧署萓帙☆繧九・縺ｯ T5 縺ｮ*繧ｨ繝ｳ繧ｳ繝ｼ繝*繝代せ・・t5encoder`・峨□縺代〒縲・
-  繝・さ繝ｼ繝逕滓・繧・perplexity 縺ｮ繝舌う繝翫Μ縺後≠繧翫∪縺帙ｓ縲ょ､画鋤縺ｯ縺ｧ縺阪※繧ゅし繝ｳ繝励Μ繝ｳ繧ｰ縺ｯ縺ｧ縺阪∪縺帙ｓ縲・
-* **Llama 繝輔ぃ繝溘Μ莉･螟悶・縺ゅｉ繧・ｋ MoE 蠖｢蠑・* - 繧ｰ繝ｩ繝輔′蟄伜惠縺励↑縺・◆繧√∵ｭ｣逶ｴ縺ｪ
-  蜃ｺ蜉帙・ collapsed 縺ｪ dense 繝｢繝・Ν縺ｧ縺吶・
-* **llama.cpp 縺後ヨ繝ｼ繧ｯ繝翫う繧ｶ繧定ｪ崎ｭ倥〒縺阪↑縺・た繝ｼ繧ｹ** - 蜷域・ BPE 縺ｮ
-  pre-tokenizer・井ｸ驛ｨ縺ｮ `hf-internal-testing` 繝輔ぅ繧ｯ繧ｹ繝√Ε・峨〒縺ｯ縲√ユ繝ｳ繧ｽ繝ｫ縺梧嶌縺九ｌ繧句燕縺ｫ
-  `convert_hf_to_gguf.py` 縺後ヨ繝ｼ繧ｯ繝翫う繧ｶ繧呈拠蜷ｦ縺励∪縺吶ゅ％繧後・繝√ぉ繝・け繝昴う繝ｳ繝亥・縺ｮ蛻ｶ邏・〒縺ゅｊ縲・
-  繧ｨ繝ｩ繝ｼ縺ｫ縺昴・譌ｨ縺檎､ｺ縺輔ｌ縺ｾ縺吶・
+* **BERT** - GGUF はビルド・ロードできますが、llama.cpp の BERT グラフは
+  causal-LM ヘッドを持たない埋め込みエンコーダです。`llama-cli`/`llama-perplexity`
+  からサンプリングできません（`llama-embedding` を使ってください）。
+* **T5** - llama.cpp が提供するのは T5 の*エンコーダ*パス（`t5encoder`）だけで、
+  デコーダ生成や perplexity のバイナリがありません。変換はできてもサンプリングはできません。
+* **Llama ファミリ以外のあらゆる MoE 形式** - グラフが存在しないため、正直な
+  出力は collapsed な dense モデルです。
+* **llama.cpp がトークナイザを認識できないソース** - 合成 BPE の
+  pre-tokenizer（一部の `hf-internal-testing` フィクスチャ）では、テンソルが書かれる前に
+  `convert_hf_to_gguf.py` がトークナイザを拒否します。これはチェックポイント側の制約であり、
+  エラーにその旨が示されます。
 
-`export-gguf` 縺ｯ繝ｪ繝昴ず繝医Μ螟悶・縺吶∋縺ｦ繧偵が繝ｼ繧ｱ繧ｹ繝医Ξ繝ｼ繧ｷ繝ｧ繝ｳ縺励∪縺・
+`export-gguf` はリポジトリ外のすべてをオーケストレーションします:
 
-| step | 菴ｿ縺・ｂ縺ｮ | 鄂ｮ縺榊ｴ謇 |
+| step | 使うもの | 置き場所 |
 | --- | --- | --- |
-| Mixtral 繝ｬ繧､繧｢繧ｦ繝・| `mixtral_hf`・域悽繝代ャ繧ｱ繝ｼ繧ｸ・・| `--mixtral-dir`縲∵里螳・`<scratch>/mixtral-hf/model` |
-| dense 繝ｬ繧､繧｢繧ｦ繝・| `collapse` + `hf_native`・域悽繝代ャ繧ｱ繝ｼ繧ｸ・・| `--native-dir`縲∵里螳・`<scratch>/native-hf/model` |
-| 螟画鋤蝎ｨ | `convert_hf_to_gguf.py`縲《parse clone 縺励◆ llama.cpp | `<scratch>/llama.cpp` |
-| Python 萓晏ｭ・| `uv venv` + `requirements-gguf.txt`・亥崋螳夂沿縲∝ｮ溯｡後＃縺ｨ縺ｫ譖ｸ縺咲峩縺暦ｼ・| `tools/dense2moe/.venv-gguf` |
-| 繝舌う繝翫Μ | llama.cpp 縺ｮ GitHub 繝ｪ繝ｪ繝ｼ繧ｹ縲・*繝薙Ν繝・12777 縺ｫ蝗ｺ螳・*縲√％縺ｮ OS/arch 蜷代￠ CPU 繝薙Ν繝・| `<scratch>/llama-<tag>` |
-| GGUF | llama.cpp 縺ｮ螟画鋤蝎ｨ・・--outtype f16`・峨∽ｻｻ諢上〒 `llama-quantize` | `--out` |
+| Mixtral レイアウト | `mixtral_hf`（本パッケージ） | `--mixtral-dir`、既定 `<scratch>/mixtral-hf/model` |
+| dense レイアウト | `collapse` + `hf_native`（本パッケージ） | `--native-dir`、既定 `<scratch>/native-hf/model` |
+| 変換器 | `convert_hf_to_gguf.py`、sparse clone した llama.cpp | `<scratch>/llama.cpp` |
+| Python 依存 | `uv venv` + `requirements-gguf.txt`（固定版、実行ごとに書き直し） | `tools/dense2moe/.venv-gguf` |
+| バイナリ | llama.cpp の GitHub リリース、**ビルド 12777 に固定**、この OS/arch 向け CPU ビルド | `<scratch>/llama-<tag>` |
+| GGUF | llama.cpp の変換器（`--outtype f16`）、任意で `llama-quantize` | `--out` |
 
-`<scratch>` 縺ｯ `--scratch` 縺ｾ縺溘・ `DENSE2MOE_GGUF_SCRATCH` 縺ｧ謖・ｮ壹＠縺ｪ縺・剞繧・
-`%TEMP%/dense2moe-gguf` 縺ｧ縺吶ゅす繧ｹ繝・Β縺ｮ Python 縺ｫ縺ｯ菴輔ｂ繧､繝ｳ繧ｹ繝医・繝ｫ縺励∪縺帙ｓ縲・
+`<scratch>` は `--scratch` または `DENSE2MOE_GGUF_SCRATCH` で指定しない限り
+`%TEMP%/dense2moe-gguf` です。システムの Python には何もインストールしません。
 
-繝ｪ繝ｪ繝ｼ繧ｹ繧｢繝ｼ繧ｫ繧､繝悶・螻暮幕蜑阪↓ CRC 繝√ぉ繝・け縺輔ｌ縺ｾ縺呻ｼ・verify_archive`: 螢翫ｌ縺溘√∪縺溘・
-蛻・ｊ隧ｰ繧√ｉ繧後◆ zip 縺ｯ縲畦lama-cli 縺瑚ｦ九▽縺九ｉ縺ｪ縺・阪→縺励※迴ｾ繧後ｋ縺ｮ縺ｧ縺ｯ縺ｪ縺上√ヵ繧｡繧､繝ｫ蜷阪→
-蟇ｾ蜃ｦ豕輔ｒ遉ｺ縺励∪縺呻ｼ峨ゅ∪縺・12777 莉･螟悶・繝薙Ν繝臥分蜿ｷ縺ｯ鮟吶▲縺ｦ蜿励￠蜈･繧後★縲√ヴ繝ｳ螟悶→縺励※蝣ｱ蜻翫＠縺ｾ縺吶・
-譁ｰ縺励＞ llama.cpp 繝薙Ν繝峨・ GGUF 繝｡繧ｿ繝・・繧ｿ繧・CLI 繝輔Λ繧ｰ繧貞､峨∴繧句庄閭ｽ諤ｧ縺後≠繧九◆繧√√ヴ繝ｳ繧呈ｯ碑ｼ・＠縲・
-隴ｦ蜻翫ｒ邨先棡縲∬｡ｨ遉ｺ繝ｬ繝昴・繝医～--json` 縺ｫ蠑輔″邯吶℃縺ｾ縺吶・
+リリースアーカイブは展開前に CRC チェックされます（`verify_archive`: 壊れた、または
+切り詰められた zip は「llama-cli が見つからない」として現れるのではなく、ファイル名と
+対処法を示します）。また 12777 以外のビルド番号は黙って受け入れず、ピン外として報告します。
+新しい llama.cpp ビルドは GGUF メタデータや CLI フラグを変える可能性があるため、ピンを比較し、
+警告を結果、表示レポート、`--json` に引き継ぎます。
 
-### 繝・Φ繧ｽ繝ｫ縺ｮ繝槭ャ繝斐Φ繧ｰ
+### テンソルのマッピング
 
-| 螟画鋤蠕鯉ｼ・convert`・・| HF-Mixtral / llama.cpp |
+| 変換後（`convert`） | HF-Mixtral / llama.cpp |
 | --- | --- |
 | `<base>.mlp.experts.{e}.gate_proj.weight` | `model.layers.{i}.block_sparse_moe.experts.{e}.w1.weight` |
 | `<base>.mlp.experts.{e}.up_proj.weight` | `model.layers.{i}.block_sparse_moe.experts.{e}.w3.weight` |
 | `<base>.mlp.experts.{e}.down_proj.weight` | `model.layers.{i}.block_sparse_moe.experts.{e}.w2.weight` |
-| `<base>.mlp.gate.weight`・・outer・・| `model.layers.{i}.block_sparse_moe.gate.weight` |
-| `<base>.self_attn.*`縲～窶ｦlayernorm`縲～embed_tokens`縲～norm`縲～lm_head` | 螟画峩縺ｪ縺励√・繝ｬ繝輔ぅ繝・け繧ｹ繧・`model.layers.{i}` 縺ｫ譖ｸ縺肴鋤縺・|
+| `<base>.mlp.gate.weight`（router） | `model.layers.{i}.block_sparse_moe.gate.weight` |
+| `<base>.self_attn.*`、`…layernorm`、`embed_tokens`、`norm`、`lm_head` | 変更なし、プレフィックスを `model.layers.{i}` に書き換え |
 
-`config.json` 縺ｯ譛ｬ迚ｩ縺ｮ Mixtral 險ｭ螳壹↓縺ｪ繧翫∪縺呻ｼ・architectures: ["MixtralForCausalLM"]`縲・
-`num_local_experts`縲～num_experts_per_tok`縲～intermediate_size` = expert 縺ゅ◆繧翫・蟷・ｼ峨・ixtral 縺ｫ
-蟇ｾ蠢懃黄縺後↑縺・ユ繝ｳ繧ｽ繝ｫ・郁檮蜷医＆繧後◆ `c_attn`縲＿wen3 縺ｮ `q_norm`縲‘xpert 縺斐→縺ｮ bias縲∝・譛峨＆繧後ｋ
-`down_proj.bias`・峨・鮟吶▲縺ｦ謐ｨ縺ｦ縺壹・*蜷榊燕繧呈嫌縺偵※諡貞凄**縺励∪縺吶Ａ--drop-shared-bias` 繧呈欠螳壹☆繧九→
-縺昴・遐ｴ譽・′譏守､ｺ逧・↓縺ｪ繧翫∪縺吶・
+`config.json` は本物の Mixtral 設定になります（`architectures: ["MixtralForCausalLM"]`、
+`num_local_experts`、`num_experts_per_tok`、`intermediate_size` = expert あたりの幅）。Mixtral に
+対応物がないテンソル（融合された `c_attn`、Qwen3 の `q_norm`、expert ごとの bias、共有される
+`down_proj.bias`）は黙って捨てず、**名前を挙げて拒否**します。`--drop-shared-bias` を指定すると
+その破棄が明示的になります。
 
-### collapsed 繝｢繝ｼ繝・ 蜈・・繝ｬ繧､繧｢繧ｦ繝医↓謌ｻ縺・
+### collapsed モード: 元のレイアウトに戻す
 
-`collapse` 縺ｯ surgery 繧偵Ξ繧､繝､縺斐→縺ｫ縲√せ繝医Μ繝ｼ繝溘Φ繧ｰ縺ｧ騾・ｮ溯｡後＠縺ｾ縺・
+`collapse` は surgery をレイヤごとに、ストリーミングで逆実行します:
 
-1. E 蛟九・ expert 繧・expert id 鬆・↓荳ｭ髢楢ｻｸ縺ｧ騾｣邨舌＠縺ｾ縺吶・
-2. 騾｣邨千ｵ先棡繧定ｨ倬鹸縺輔ｌ縺溽ｽｮ謠幢ｼ・dense2moe.grouping_perm`縲｜ase64 uint32縲Ａcontiguous` 縺ｯ荳崎ｦ√・
-   `random` 縺ｯ `seed + layer` 縺九ｉ蜀咲樟蜿ｯ閭ｽ縲～norm` 縺ｯ蜈・・驥阪∩縺ｫ萓晏ｭ倥＠螟画鋤譎ゅ↓險倬鹸・峨↓
-   蠕薙▲縺ｦ謌ｻ縺励∪縺吶・
-3. bias 繧貞ｾｩ蜈・＠縺ｾ縺呻ｼ・gate`/`up` 縺ｯ expert 縺斐→縲～down` 縺ｯ 1 蝗槭□縺大・譛会ｼ峨・
-4. archmap 螟画鋤・郁ｻ｢鄂ｮ / 陞榊粋・峨→蜈・・蜷榊燕・・dense2moe.mlp_sources`・峨ｒ蜈・↓謌ｻ縺励∪縺吶・
+1. E 個の expert を expert id 順に中間軸で連結します。
+2. 連結結果を記録された置換（`dense2moe.grouping_perm`、base64 uint32。`contiguous` は不要、
+   `random` は `seed + layer` から再現可能、`norm` は元の重みに依存し変換時に記録）に
+   従って戻します。
+3. bias を復元します（`gate`/`up` は expert ごと、`down` は 1 回だけ共有）。
+4. archmap 変換（転置 / 融合）と元の名前（`dense2moe.mlp_sources`）を元に戻します。
 
-邨先棡縺ｯ蜈・・繝√ぉ繝・け繝昴う繝ｳ繝医◎縺ｮ繧ゅ・縺ｧ縲√ヰ繧､繝亥腰菴阪〒荳閾ｴ縺励∪縺吶Ａtests/test_export_modes.py`
-縺ｯ蜈ｨ繝輔ぃ繝溘Μ縲∝・繧ｰ繝ｫ繝ｼ繝怜喧縲∝・ dtype・・32/F16/BF16・峨〒譛螟ｧ邨ｶ蟇ｾ蟾ｮ縺後■繧・≧縺ｩ `0.0` 縺ｧ縺ゅｋ縺薙→繧・
-讀懆ｨｼ縺励∪縺吶ゅ▽縺ｾ繧雁ｾ蠕ｩ縺ｯ縲瑚ｿ代＞縲阪・縺ｧ縺ｯ縺ｪ縺丞宍蟇・〒縺吶・
+結果は元のチェックポイントそのもので、バイト単位で一致します。`tests/test_export_modes.py`
+は全ファミリ、全グループ化、全 dtype（F32/F16/BF16）で最大絶対差がちょうど `0.0` であることを
+検証します。つまり往復は「近い」のではなく厳密です。
 
-| 繝輔ぃ繝溘Μ | 譖ｸ縺肴綾縺怜・ | llama.cpp 繝上Φ繝峨Λ |
+| ファミリ | 書き戻し先 | llama.cpp ハンドラ |
 | --- | --- | --- |
 | llama / qwen / mistral / gemma | `model.layers.N.mlp.gate_proj/up_proj/down_proj` | `LlamaModel` (`arch=llama`) |
-| phi3 | `model.layers.N.mlp.gate_up_proj`・郁檮蜷・`[2I,H]`・・ `down_proj` | `Phi3ForCausalLM` |
-| gpt2 | `h.N.mlp.c_fc/c_proj`・・onv1D `[in,out]`縲∽ｸ｡譁ｹ縺ｮ陦ｨ險倥ｒ蜿励￠莉倥￠・・| `GPT2LMHeadModel` |
+| phi3 | `model.layers.N.mlp.gate_up_proj`（融合 `[2I,H]`）+ `down_proj` | `Phi3ForCausalLM` |
+| gpt2 | `h.N.mlp.c_fc/c_proj`（Conv1D `[in,out]`、両方の表記を受け付け） | `GPT2LMHeadModel` |
 | falcon / bloom | `transformer.h.N.mlp.dense_h_to_4h/dense_4h_to_h` | `FalconForCausalLM` / `BloomForCausalLM` |
 | mpt | `transformer.blocks.N.ffn.up_proj/down_proj` | `MPTForCausalLM` |
-| bert | `bert.encoder.layer.N.intermediate.dense/output.dense` | `BertModel`・亥沂繧∬ｾｼ縺ｿ・・|
-| t5 | `{encoder,decoder}.block.N.layer.M.DenseReluDense.wi_0/wi_1/wo` | `T5ForConditionalGeneration`・医お繝ｳ繧ｳ繝ｼ繝・・|
+| bert | `bert.encoder.layer.N.intermediate.dense/output.dense` | `BertModel`（埋め込み） |
+| t5 | `{encoder,decoder}.block.N.layer.M.DenseReluDense.wi_0/wi_1/wo` | `T5ForConditionalGeneration`（エンコーダ） |
 | gpt_neox | `.layers.N.mlp.up_proj/down_proj` | `GPTNeoXForCausalLM` |
 
-`config.json` 縺ｯ蜈・・險ｭ螳壹°繧・MoE 繧ｭ繝ｼ繧帝勁縺阪～intermediate_size` 繧・dense 縺ｮ蟷・↓謌ｻ縺励◆繧ゅ・縺ｧ縺吶・
-`model_type`/`architectures` 縺ｯ繝・Φ繧ｽ繝ｫ縺ｨ謨ｴ蜷医＠縺溘∪縺ｾ縺ｧ縺吶ょ､画鋤蝎ｨ縺ｯ縺昴ｌ繧峨〒繝・ぅ繧ｹ繝代ャ繝√☆繧九◆繧√〒縺吶・
-髱樣㍾縺ｿ繝舌ャ繝輔ぃ・・PT-2/Falcon 縺ｮ `.attn.bias` 蝗譫懊・繧ｹ繧ｯ・峨・隴ｦ蜻贋ｻ倥″縺ｧ遐ｴ譽・＠縺ｾ縺吶・
-transformers 縺悟・逕滓・縺励〕lama.cpp 縺ｮ螟画鋤蝎ｨ縺ｯ縺昴ｌ繧峨ｒ諡貞凄縺吶ｋ縺溘ａ縺ｧ縺吶・
+`config.json` は元の設定から MoE キーを除き、`intermediate_size` を dense の幅に戻したものです。
+`model_type`/`architectures` はテンソルと整合したままです。変換器はそれらでディスパッチするためです。
+非重みバッファ（GPT-2/Falcon の `.attn.bias` 因果マスク）は警告付きで破棄します。
+transformers が再生成し、llama.cpp の変換器はそれらを拒否するためです。
 
-蜷代″縺ｯ up/down 縺ｮ蠖｢迥ｶ縺ｨ險ｭ螳壹・ hidden size 縺九ｉ繝ｬ繧､繝､縺斐→縺ｫ隗｣豎ｺ縺励∪縺吶・F 縺ｯ Falcon/BERT/T5 縺ｮ
-蟆・ｽｱ繧・`nn.Linear`・・[I,H]`・峨→縺励※菫晏ｭ倥＠縺ｾ縺吶′縲∝酔縺伜錐蜑阪・蜿､縺・Conv1D 蠖｢蠑上・
-繝√ぉ繝・け繝昴う繝ｳ繝医・ `[H,I]` 縺ｧ菫晏ｭ倥☆繧九◆繧√〒縺吶りｧ｣豎ｺ縺輔ｌ縺溷､縺ｯ `dense2moe.mlp_orientation` 縺ｫ
-險倬鹸縺輔ｌ繧九・縺ｧ縲・・､画鋤縺碁・､画鋤縺ｨ驕輔≧謗ｨ貂ｬ繧偵☆繧九％縺ｨ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・
+向きは up/down の形状と設定の hidden size からレイヤごとに解決します。HF は Falcon/BERT/T5 の
+射影を `nn.Linear`（`[I,H]`）として保存しますが、同じ名前の古い Conv1D 形式の
+チェックポイントは `[H,I]` で保存するためです。解決された値は `dense2moe.mlp_orientation` に
+記録されるので、逆変換が順変換と違う推測をすることはありません。
 
-### perplexity 縺ｮ讀懆ｨｼ
+### perplexity の検証
 
-`gguf-check` 縺ｯ逕溘ユ繧ｭ繧ｹ繝医↓ `llama-completion -no-cnv` 繧剃ｽｿ縺・ｼ・llama-cli` 縺ｯ b12777 縺ｧ
-繝√Ε繝・ヨ REPL 縺ｫ蜈･繧翫√ユ繝ｳ繝励Ξ繝ｼ繝医・繝ｼ繧ｫ繝ｼ繧貞・蜉帙↓豺ｷ縺懊※縺励∪縺・◆繧・ｼ峨～llama-perplexity` 繧・
-邯ｭ謖√＠縲√＆繧峨↓繝峨Μ繝輔ヨ縺ｧ螟ｱ謨励＆縺帙ｋ縺薙→縺後〒縺阪∪縺・
+`gguf-check` は生テキストに `llama-completion -no-cnv` を使い（`llama-cli` は b12777 で
+チャット REPL に入り、テンプレートマーカーを出力に混ぜてしまうため）、`llama-perplexity` を
+維持し、さらにドリフトで失敗させることができます:
 
 ```powershell
 python -m dense2moe gguf-check --gguf .\gpt2.gguf --expect-ppl 29.4 --ppl-tol 0.02
 ```
 
-逕滓・縺ｫ螟ｱ謨励＠縺溷ｴ蜷医￣PL 縺梧怏髯舌〒縺ｪ縺・ｴ蜷医√∪縺溘・螳滓ｸｬ PPL 縺・
-`--expect-ppl +/- --ppl-tol` 縺ｮ螟悶↓縺ゅｋ蝣ｴ蜷医∫ｵゆｺ・さ繝ｼ繝峨・ `1` 縺ｧ縺吶ゅ％繧後↓繧医ｊ collapsed
-繧ｨ繧ｯ繧ｹ繝昴・繝医・ surgery 縺ｮ譛ｬ迚ｩ縺ｮ繝・せ繝医↓縺ｪ繧翫∪縺吶る・､画鋤縺瑚ｪ､縺｣縺ｦ縺・ｌ縺ｰ PPL 縺ｮ霍ｳ縺ｭ縺ｨ縺励※迴ｾ繧後・
-縲後Ο繝ｼ繝峨・縺ｧ縺阪◆縲阪〒縺ｯ貂医∩縺ｾ縺帙ｓ縲・
+生成に失敗した場合、PPL が有限でない場合、または実測 PPL が
+`--expect-ppl +/- --ppl-tol` の外にある場合、終了コードは `1` です。これにより collapsed
+エクスポートは surgery の本物のテストになります。逆変換が誤っていれば PPL の跳ねとして現れ、
+「ロードはできた」では済みません。
 
-### `--expert-scale` 縺悟ｿ・ｦ√↑逅・罰
+### `--expert-scale` が必要な理由
 
-Mixtral 縺ｮ繝ｩ繝ｳ繧ｿ繧､繝縺ｯ router 繧貞・豁｣隕丞喧縺励・∈謚槭＆繧後◆驥阪∩縺ｮ蜥後′ 1 縺ｫ縺ｪ繧九ｈ縺・↓縺励∪縺吶・
-蜈ｨ 1 縺ｮ router 縺ｧ `k == E` 縺ｮ蝣ｴ蜷医√％繧後・ expert 縺ゅ◆繧・`1/E` 縺ｫ縺ｪ繧九◆繧√〕lama.cpp 縺ｯ
-expert 縺ｮ*蟷ｳ蝮・繧定ｨ育ｮ励＠縺ｾ縺吶′縲∝､画鋤縺ｮ荳榊､画擅莉ｶ縺ｯ expert 縺ｮ*蜥・縺ｧ縺吶Ａ--expert-scale auto` 縺ｯ
-`config.dense2moe.exact_reconstruction.holds` 縺檎悄縺ｮ縺ｨ縺阪∝推 expert 縺ｮ `w2` 繧・float32 縺ｧ `E` 蛟阪＠縲・
-縺昴ｌ莉･螟悶〒縺ｯ菴輔ｂ縺励∪縺帙ｓ:
+Mixtral のランタイムは router を再正規化し、選択された重みの和が 1 になるようにします。
+全 1 の router で `k == E` の場合、これは expert あたり `1/E` になるため、llama.cpp は
+expert の*平均*を計算しますが、変換の不変条件は expert の*和*です。`--expert-scale auto` は
+`config.dense2moe.exact_reconstruction.holds` が真のとき、各 expert の `w2` を float32 で `E` 倍し、
+それ以外では何もしません:
 
 ```text
 SmolLM2-135M-Instruct, E=4, k=4, ones router, f16 GGUF, ctx 128
@@ -437,31 +446,31 @@ SmolLM2-135M-Instruct, E=4, k=4, ones router, f16 GGUF, ctx 128
   converted, --expert-scale auto    PPL 19.1520     (matches dense to f16 rounding)
 ```
 
-荳｡譁ｹ縺ｮ螟画鋤貂医∩繝輔ぃ繧､繝ｫ縺ｯ `arch = llama`縲～n_expert = 4`縲～n_expert_used = 4` 繧貞ｱ蜻翫＠縺ｾ縺吶・
-繝輔Λ繧ｰ繧堤怐逡･縺吶ｋ縺ｨ驥阪∩縺ｯ `convert` 縺ｨ繝薙ャ繝井ｸ閾ｴ縺ｮ縺ｾ縺ｾ縺ｧ縺吶Ｓouter 驥阪∩繧呈ｭ｣隕丞喧縺吶ｋ
-繧ｿ繝ｼ繧ｲ繝・ヨ繧ｨ繝ｳ繧ｸ繝ｳ・・lama.cpp縲？F 縺ｮ `MixtralSparseMoeBlock`縲」LLM 縺ｯ縺・★繧後ｂ豁｣隕丞喧縺励∪縺呻ｼ峨↓
-蟇ｾ縺励※縺ｯ縺薙・繝輔Λ繧ｰ繧呈ｸ｡縺励※縺上□縺輔＞縲・
+両方の変換済みファイルは `arch = llama`、`n_expert = 4`、`n_expert_used = 4` を報告します。
+フラグを省略すると重みは `convert` とビット一致のままです。router 重みを正規化する
+ターゲットエンジン（llama.cpp、HF の `MixtralSparseMoeBlock`、vLLM はいずれも正規化します）に
+対してはこのフラグを渡してください。
 
-### 迺ｰ蠅・､画焚
+### 環境変数
 
-| 螟画焚 | 諢丞袖 |
+| 変数 | 意味 |
 | --- | --- |
-| `DENSE2MOE_LLAMACPP` | 譌｢蟄倥・ llama.cpp bin 繝・ぅ繝ｬ繧ｯ繝医Μ・医∪縺溘・ `llama-cli` 縺ｮ繝代せ・峨ゅム繧ｦ繝ｳ繝ｭ繝ｼ繝峨ｒ逵∫払 |
-| `DENSE2MOE_GGUF_SCRATCH` | scratch 繝ｫ繝ｼ繝茨ｼ域里螳・`%TEMP%/dense2moe-gguf`・・|
-| `DENSE2MOE_GGUF_SRC` | `convert_hf_to_gguf.py` 繧貞性繧譌｢蟄倥・ llama.cpp 繝√ぉ繝・け繧｢繧ｦ繝・|
-| `DENSE2MOE_GGUF_PYTHON` | 貅門ｙ貂医∩ venv 縺ｮ python.exe縲Ａuv` 繧堤怐逡･ |
-| `DENSE2MOE_GGUF_NO_NET` | `1` = 繝繧ｦ繝ｳ繝ｭ繝ｼ繝峨＠縺ｪ縺・ゆｸ崎ｶｳ縺励※縺・ｋ隕∫ｴ繧堤､ｺ縺励※螟ｱ謨・|
+| `DENSE2MOE_LLAMACPP` | 既存の llama.cpp bin ディレクトリ（または `llama-cli` のパス）。ダウンロードを省略 |
+| `DENSE2MOE_GGUF_SCRATCH` | scratch ルート（既定 `%TEMP%/dense2moe-gguf`） |
+| `DENSE2MOE_GGUF_SRC` | `convert_hf_to_gguf.py` を含む既存の llama.cpp チェックアウト |
+| `DENSE2MOE_GGUF_PYTHON` | 準備済み venv の python.exe。`uv` を省略 |
+| `DENSE2MOE_GGUF_NO_NET` | `1` = ダウンロードしない。不足している要素を示して失敗 |
 
-繧ｨ繧ｯ繧ｹ繝昴・繝育畑 venv 縺ｯ `tools/dense2moe/requirements-gguf.txt` 縺ｧ險倩ｿｰ縺輔ｌ縺ｾ縺呻ｼ・ensure_venv` 縺梧嶌縺榊・縺励・
-`gguf==0.19.0`縲～transformers==5.24.1`縲～torch==2.15.0` 縺ｪ縺ｩ縺ｫ蝗ｺ螳夲ｼ峨ゅ◎縺ｮ繝輔ぃ繧､繝ｫ縺ｫ蟇ｾ縺吶ｋ
-`uv pip install -r` 縺ｧ縲√お繧ｯ繧ｹ繝昴・繧ｿ繝ｼ縺ｪ縺励〒 venv 繧貞・菴懈・縺ｧ縺阪∪縺吶・
-## 蟄ｦ鄙抵ｼ・train`・俄・`squeeze` 蠕後・蜩∬ｳｪ蝗槫ｾｩ
+エクスポート用 venv は `tools/dense2moe/requirements-gguf.txt` で記述されます（`ensure_venv` が書き出し、
+`gguf==0.19.0`、`transformers==5.24.1`、`torch==2.15.0` などに固定）。そのファイルに対する
+`uv pip install -r` で、エクスポーターなしで venv を再作成できます。
+## 学習（`train`）— `squeeze` 後の品質回復
 
-`oracle` 縺ｯ隱､蟾ｮ荳矩剞繧呈ｸｬ繧翫～fit` 縺ｯ router 繧帝哩蠖｢蠑上〒隗｣縺阪∪縺吶ゅ＠縺九＠ `squeeze` 縺・`k` 繧貞炎縺｣縺溷ｾ後〒
-蜩∬ｳｪ繧貞屓蠕ｩ縺吶ｋ縺薙→縺ｯ縲√←縺｡繧峨↓繧ゅ〒縺阪∪縺帙ｓ縲ゅ◎繧後↓縺ｯ螳滄圀縺ｮ expert 蜃ｺ蜉帙ｒ騾壹＠縺溷鏡驟阪′蠢・ｦ√〒縺吶・
-`train.py` 縺後◎縺ｮ繧ｹ繝・ャ繝励〒縺吶・*torch 蟆ら畑**・医ヱ繝・こ繝ｼ繧ｸ縺ｮ谿九ｊ縺ｯ numpy 縺ｮ縺ｿ縺ｮ縺ｾ縺ｾ・峨〒縲・
-繝ｬ繧､繝､繝ｭ繝ｼ繧ｫ繝ｫ縺ｧ縺吶ゅΞ繧､繝､ N 縺ｮ蟄ｦ鄙偵・縺昴・繝ｬ繧､繝､縺ｮ expert 縺ｨ繧ｭ繝｣繝・す繝･貂医∩ hidden
-states 縺縺代ｒ隱ｭ縺ｿ縲√Δ繝・Ν蜈ｨ菴薙・隱ｭ縺ｿ縺ｾ縺帙ｓ縲・
+`oracle` は誤差下限を測り、`fit` は router を閉形式で解きます。しかし `squeeze` が `k` を削った後で
+品質を回復することは、どちらにもできません。それには実際の expert 出力を通した勾配が必要です。
+`train.py` がそのステップです。**torch 専用**（パッケージの残りは numpy のみのまま）で、
+レイヤローカルです。レイヤ N の学習はそのレイヤの expert とキャッシュ済み hidden
+states だけを読み、モデル全体は読みません。
 
 ```powershell
 # CPU torch (the only extra dependency)
@@ -479,13 +488,13 @@ python -m dense2moe.train --dir .\my_moe -k 2 --hidden-dir .\acts --layers 0 `
 python -m dense2moe.train --dir .\my_moe -k 2 --hidden-dir .\acts --mode router+scale
 ```
 
-| mode | 蟄ｦ鄙偵☆繧九ｂ縺ｮ | 菴ｿ縺・ｴ髱｢ |
+| mode | 学習するもの | 使う場面 |
 | --- | --- | --- |
-| `router`・域里螳夲ｼ・| `mlp.gate.weight`・・ 莉ｻ諢上〒 expert 縺斐→縺ｮ繧ｹ繧ｱ繝ｼ繝ｫ・・| `squeeze` 蠕後・螳我ｾ｡縺ｪ繝代せ縲Ｆxpert 縺ｯ蜃咲ｵ舌∽ｻｻ諢上・ `k < E` |
-| `router+scale` | 縺ｾ縺壼・蜉帙せ繧ｱ繝ｼ繝ｫ・・S 繧ｦ繧ｩ繝ｼ繝繧ｹ繧ｿ繝ｼ繝茨ｼ峨∵ｬ｡縺ｫ router | expert 閾ｪ菴薙〒縺ｯ縺ｪ縺・expert 縺ｮ*豺ｷ蜷・縺後ｏ縺壹°縺ｫ縺壹ｌ縺ｦ縺・ｋ蝣ｴ蜷・|
-| `experts` | router + expert 驥阪∩ | 螳滄圀縺ｮ蜩∬ｳｪ蝗槫ｾｩ縲ょ鏡驟崎塘遨阪√け繝ｪ繝・ヴ繝ｳ繧ｰ縲√さ繧ｵ繧､繝ｳ LR |
+| `router`（既定） | `mlp.gate.weight`（+ 任意で expert ごとのスケール） | `squeeze` 後の安価なパス。expert は凍結、任意の `k < E` |
+| `router+scale` | まず出力スケール（LS ウォームスタート）、次に router | expert 自体ではなく expert の*混合*がわずかにずれている場合 |
+| `experts` | router + expert 重み | 実際の品質回復。勾配蓄積、クリッピング、コサイン LR |
 
-謳榊､ｱ・亥・繝｢繝ｼ繝会ｼ・
+損失（全モード）:
 
 ```
 L = ce_weight * CE(q || softmax(logits))
@@ -494,400 +503,438 @@ L = ce_weight * CE(q || softmax(logits))
   + z_weight  * mean(logsumexp(logits)^2)     # z-loss, keeps logits from drifting
 ```
 
-`q` 縺ｯ螳滄圀縺ｮ expert 蜃ｺ蜉帙↓蟇ｾ縺吶ｋ**雋ｪ谺ｲ繝槭ャ繝√Φ繧ｰ霑ｽ霍｡**・域ｮ倶ｽ吶ｒ譛繧よｸ帙ｉ縺・expert 繧帝∈縺ｳ縲・
-`k` 蝗樒ｹｰ繧願ｿ斐☆・峨°繧牙ｾ励ｉ繧後ｋ expert 驕ｸ謚槫・蟶・〒縲～oracle` 縺ｮ邯ｲ鄒・噪 `C(E,k)` 謗｢邏｢縺ｮ
-螳我ｾ｡縺ｪ蠕灘・蠑溘〒縺吶Ａy_dense` 縺ｯ dense 謨吝ｸｫ縺ｮ FFN 蜃ｺ蜉帙〒縲～prove` 縺ｨ縺ｾ縺｣縺溘￥蜷後§譁ｹ豕輔〒
-expert 縺九ｉ蜀肴ｧ区・縺励∪縺吶・
+`q` は実際の expert 出力に対する**貪欲マッチング追跡**（残余を最も減らす expert を選び、
+`k` 回繰り返す）から得られる expert 選択分布で、`oracle` の網羅的 `C(E,k)` 探索の
+安価な従兄弟です。`y_dense` は dense 教師の FFN 出力で、`prove` とまったく同じ方法で
+expert から再構成します。
 
-**蜴ｳ蟇・・讒区・縺ｮ荳榊､画擅莉ｶ縺ｯ蠑ｷ蛻ｶ縺輔ｌ縺ｾ縺吶・* 繧ｹ繝・ャ繝・0 縺ｧ `k = E` 縺ｮ縺ｨ縺阪√Δ繝・Ν縺ｯ dense FFN 繧・
-`1e-5` 莉･蜀・〒蜀咲樟縺励↑縺代ｌ縺ｰ縺ｪ繧峨★縲√◎縺・〒縺ｪ縺代ｌ縺ｰ蟄ｦ鄙偵・髢句ｧ九ｒ諡貞凄縺励∪縺呻ｼ・--allow-nonidentity` 縺ｧ
-荳頑嶌縺榊庄閭ｽ・峨ゅ％繧後・譛蛻昴・繧ｪ繝励ユ繧｣繝槭う繧ｶ繧ｹ繝・ャ繝怜燕縺ｫ蟆上＆縺ｪ繧ｹ繝ｩ繧､繧ｹ縺ｧ float64 縺ｫ繧医ｊ讀懈渊縺輔ｌ縲・
-繝・せ繝医〒繧ゅき繝舌・縺輔ｌ縺ｦ縺・∪縺吶ゅ％繧後↓繧医ｊ `router` 螳溯｡後′螢翫ｌ縺溘Δ繝・Ν縺九ｉ鮟吶▲縺ｦ蟋九∪繧九％縺ｨ縺ｯ
-縺ゅｊ縺ｾ縺帙ｓ縲・
+**厳密再構成の不変条件は強制されます。** ステップ 0 で `k = E` のとき、モデルは dense FFN を
+`1e-5` 以内で再現しなければならず、そうでなければ学習は開始を拒否します（`--allow-nonidentity` で
+上書き可能）。これは最初のオプティマイザステップ前に小さなスライスで float64 により検査され、
+テストでもカバーされています。これにより `router` 実行が壊れたモデルから黙って始まることは
+ありません。
 
-繝ｫ繝ｼ繝・ぅ繝ｳ繧ｰ縺ｯ譌｢螳壹〒 `--route-norm sum-k` 繧剃ｽｿ縺・∪縺吶Ａw_e = softmax(top-k logits)_e * k` 縺ｪ縺ｮ縺ｧ
-`sum_e w_e = k` 縺ｧ縺吶Ａk = E` 縺ｧ螟画鋤貂医∩縺ｮ蜈ｨ 1 router 繧剃ｽｿ縺・ｴ蜷医√％繧後・ expert 縺ゅ◆繧・
-縺｡繧・≧縺ｩ 1.0 縺ｨ縺ｪ繧翫√ラ繧ｭ繝･繝｡繝ｳ繝郁ｨ倩ｼ峨・蜴ｳ蟇・↑迥ｶ諷九↓縺ｪ繧翫∪縺吶Ａ--route-norm softmax` 縺ｯ
-HF Mixtral 縺ｮ諷｣鄙抵ｼ磯㍾縺ｿ縺ｮ蜥後′ 1・峨ｒ荳弱∴縲～k = E` 縺ｧ縺ｯ*蜴ｳ蟇・〒縺ｯ縺ゅｊ縺ｾ縺帙ｓ*縲・
+ルーティングは既定で `--route-norm sum-k` を使います。`w_e = softmax(top-k logits)_e * k` なので
+`sum_e w_e = k` です。`k = E` で変換済みの全 1 router を使う場合、これは expert あたり
+ちょうど 1.0 となり、ドキュメント記載の厳密な状態になります。`--route-norm softmax` は
+HF Mixtral の慣習（重みの和が 1）を与え、`k = E` では*厳密ではありません*。
 
-### 繝・・繧ｿ
+### データ
 
-* `--hidden-dir DIR` 窶・繝ｬ繧､繝､縺斐→縺ｮ `layerN.npy` / `layerN.npz`・医く繝ｼ `h`・峨Ａauto` 縺ｨ蜷後§隕冗ｴ・〒縺吶・
-  **謗ｨ螂ｨ**: 縺薙ｌ繧峨・螳滄圀縺ｮ繝ｬ繧､繝､蜈･蜉帙〒縺吶・
-* `--hidden FILE` 窶・蟄ｦ鄙貞ｯｾ雎｡縺ｮ蜊倅ｸ繝ｬ繧､繝､逕ｨ縺ｮ 1 縺､縺ｮ驟榊・縲・
-* `--tokens FILE.npy` 窶・莠句燕繝医・繧ｯ繝ｳ蛹匁ｸ医∩縺ｮ id縲ゅメ繧ｧ繝・け繝昴う繝ｳ繝医・蝓九ａ霎ｼ縺ｿ陦悟・縺ｧ hidden states 縺ｫ
-  螟画鋤縺励∪縺吶・*蝓九ａ霎ｼ縺ｿ繝励Ο繧ｭ繧ｷ**: 繝医・繧ｯ繝ｳ縺ｮ蜈･蜉帛沂繧∬ｾｼ縺ｿ繧偵◎縺ｮ繝ｬ繧､繝､縺ｮ MLP 蜈･蜉帙・莉｣繧上ｊ縺ｫ
-  縺吶ｋ縺溘ａ縲√え繧ｩ繝ｼ繝繧ｹ繧ｿ繝ｼ繝・/ 繧ｹ繝｢繝ｼ繧ｯ繝・せ繝医〒縺ゅｊ縲√く繝｣繝・す繝･貂医∩豢ｻ諤ｧ蛟､縺ｮ莉｣譖ｿ縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ
-  ・郁ｭｦ蜻翫′陦ｨ遉ｺ縺輔ｌ縺ｾ縺呻ｼ峨・
-* `--text-corpus FILE.txt` 窶・`tokenizer_lite.py`・育ｴ・Python 縺ｮ `tokenizer.json` 繝ｪ繝ｼ繝繝ｼ縲・
-  BPE + Unigram縲｀etaspace/ByteLevel縲∬ｿｽ蜉繝医・繧ｯ繝ｳ蟇ｾ蠢懶ｼ峨〒繝・く繧ｹ繝医ｒ id 縺ｫ螟画鋤縺励∪縺吶Ｏormalizer 縺ｯ
-  辟｡隕悶＠縲。yteLevel pre-tokenizer 縺ｮ豁｣隕剰｡ｨ迴ｾ繧定ｿ台ｼｼ縺吶ｋ縺溘ａ縲√き繧ｦ繝ｳ繝医・蜿ら・繝医・繧ｯ繝翫う繧ｶ縺ｫ霑代＞繧ゅ・縺ｮ
-  蜷御ｸ縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲ゅ◎縺ｮ蠕後・蜷後§蝓九ａ霎ｼ縺ｿ繝励Ο繧ｭ繧ｷ縺碁←逕ｨ縺輔ｌ縺ｾ縺吶ょ宍蟇・↑菴懈･ｭ縺ｫ縺ｯ螳滄圀縺ｮ
-  繝医・繧ｯ繝翫う繧ｶ縺ｧ逕滓・縺励◆ `--tokens` 繧剃ｽｿ縺｣縺ｦ縺上□縺輔＞縲・
+* `--hidden-dir DIR` — レイヤごとの `layerN.npy` / `layerN.npz`（キー `h`）。`auto` と同じ規約です。
+  **推奨**: これらは実際のレイヤ入力です。
+* `--hidden FILE` — 学習対象の単一レイヤ用の 1 つの配列。
+* `--tokens FILE.npy` — 事前トークン化済みの id。チェックポイントの埋め込み行列で hidden states に
+  変換します。**埋め込みプロキシ**: トークンの入力埋め込みをそのレイヤの MLP 入力の代わりに
+  するため、ウォームスタート / スモークテストであり、キャッシュ済み活性値の代替ではありません
+  （警告が表示されます）。
+* `--text-corpus FILE.txt` — `tokenizer_lite.py`（純 Python の `tokenizer.json` リーダー。
+  BPE + Unigram、Metaspace/ByteLevel、追加トークン対応）でテキストを id に変換します。normalizer は
+  無視し、ByteLevel pre-tokenizer の正規表現を近似するため、カウントは参照トークナイザに近いものの
+  同一ではありません。その後は同じ埋め込みプロキシが適用されます。厳密な作業には実際の
+  トークナイザで生成した `--tokens` を使ってください。
 
-### 蜃ｺ蜉・
+### 出力
 
-`--out`・域里螳・`fmoe_train.pt`・峨・繝｢繝・Ν + 繧ｪ繝励ユ繧｣繝槭う繧ｶ迥ｶ諷九√せ繝・ャ繝励∝ｱ･豁ｴ縲√Ξ繧､繝､縺斐→縺ｮ蠖｢迥ｶ繧・
-蜷ｫ繧 `torch.save` 繝√ぉ繝・け繝昴う繝ｳ繝医↑縺ｮ縺ｧ縲～--resume` 縺ｧ豁｣遒ｺ縺ｫ邯咏ｶ壹〒縺阪・
-`load_model_from_checkpoint()` 縺ｯ繧ｽ繝ｼ繧ｹ繝・ぅ繝ｬ繧ｯ繝医Μ縺ｪ縺励〒繝｢繝・Ν繧貞・讒狗ｯ峨＠縺ｾ縺吶・
-`--export-dir DIR` 縺ｯ `fmoe_trained.layerN.safetensors`・亥ｭｦ鄙偵＠縺溘ユ繝ｳ繧ｽ繝ｫ縺ｮ縺ｿ縲∝・縺ｮ HF 蜷阪〒・峨→
-`fmoe_train.layerN.json`・・ode縲〔縲《cales縲〉oute 隕冗ｴ・ｼ峨ｒ譖ｸ縺榊・縺励∪縺吶Ｆxpert 縺斐→縺ｮ繧ｹ繧ｱ繝ｼ繝ｫ縺ｯ
-`down_proj` 縺ｫ逡ｳ縺ｿ霎ｼ縺ｾ繧鯉ｼ域怙蠕後・邱壼ｽ｢螻､縺ｪ縺ｮ縺ｧ蜴ｳ蟇・ｼ峨√Λ繝ｳ繧ｿ繧､繝縺ｫ菴吝・縺ｪ隕冗ｴ・・荳崎ｦ√〒縺吶・
-蟄ｦ鄙偵＆繧後◆ router bias 縺ｯ `mlp.gate.weight` 縺ｫ譬ｼ邏阪〒縺阪↑縺・◆繧√√お繧ｯ繧ｹ繝昴・繝医・縺昴ｌ繧堤ｴ譽・＠縲・
-縺昴・譌ｨ繧定｡ｨ遉ｺ縺励∪縺吶Ａ--full` 縺ｯ蜈ｨ繝ｬ繧､繝､繧貞酔譎ゅ↓蟄ｦ鄙偵＠縲∵耳螳壹ヵ繝・ヨ繝励Μ繝ｳ繝医′ `--max-bytes`
-・域里螳・8 GiB・峨ｒ雜・∴繧句ｴ蜷医・ `--layers` 繧剃ｽｿ縺・ｈ縺・ｿ・＠縺ｦ諡貞凄縺励∪縺吶・
+`--out`（既定 `fmoe_train.pt`）はモデル + オプティマイザ状態、ステップ、履歴、レイヤごとの形状を
+含む `torch.save` チェックポイントなので、`--resume` で正確に継続でき、
+`load_model_from_checkpoint()` はソースディレクトリなしでモデルを再構築します。
+`--export-dir DIR` は `fmoe_trained.layerN.safetensors`（学習したテンソルのみ、元の HF 名で）と
+`fmoe_train.layerN.json`（mode、k、scales、route 規約）を書き出します。expert ごとのスケールは
+`down_proj` に畳み込まれ（最後の線形層なので厳密）、ランタイムに余分な規約は不要です。
+学習された router bias は `mlp.gate.weight` に格納できないため、エクスポートはそれを破棄し、
+その旨を表示します。`--full` は全レイヤを同時に学習し、推定フットプリントが `--max-bytes`
+（既定 8 GiB）を超える場合は `--layers` を使うよう促して拒否します。
 
-## 螟画鋤・・urgery・峨′陦後≧縺薙→
+## 変換（surgery）が行うこと
 
-荳ｭ髢灘ｹ・`I`縲”idden 蟷・`H` 繧呈戟縺､蜷・Ξ繧､繝､ `i` 縺ｫ縺､縺・※:
+中間幅 `I`、hidden 幅 `H` を持つ各レイヤ `i` について:
 
-| dense 繝・Φ繧ｽ繝ｫ | 蠖｢迥ｶ | 螟画鋤蠕・|
+| dense テンソル | 形状 | 変換後 |
 | --- | --- | --- |
-| `model.layers.{i}.mlp.gate_proj.weight`・井ｻｻ諢擾ｼ・| `[I, H]` | `mlp.experts.{e}.gate_proj.weight` `[I/E, H]` ﾃ・E |
-| `model.layers.{i}.mlp.up_proj.weight` | `[I, H]` | `mlp.experts.{e}.up_proj.weight` `[I/E, H]` ﾃ・E |
-| `model.layers.{i}.mlp.down_proj.weight` | `[H, I]` | `mlp.experts.{e}.down_proj.weight` `[H, I/E]` ﾃ・E |
-| *(縺ｪ縺・* | | `mlp.gate.weight`・・outer・荏[E, H]` |
-| gate/up 縺ｮ `.bias` | `[I]` | expert 縺斐→縺ｮ `[I/E]` |
-| down 縺ｮ `.bias` | `[H]` | **1 蝗槭□縺台ｿ晄戟**縲∝錐蜑阪・螟画峩縺ｪ縺暦ｼ亥宛髯蝉ｺ矩・盾辣ｧ・・|
+| `model.layers.{i}.mlp.gate_proj.weight`（任意） | `[I, H]` | `mlp.experts.{e}.gate_proj.weight` `[I/E, H]` × E |
+| `model.layers.{i}.mlp.up_proj.weight` | `[I, H]` | `mlp.experts.{e}.up_proj.weight` `[I/E, H]` × E |
+| `model.layers.{i}.mlp.down_proj.weight` | `[H, I]` | `mlp.experts.{e}.down_proj.weight` `[H, I/E]` × E |
+| *(なし)* | | `mlp.gate.weight`（router）`[E, H]` |
+| gate/up の `.bias` | `[I]` | expert ごとの `[I/E]` |
+| down の `.bias` | `[H]` | **1 回だけ保持**、名前は変更なし（制限事項参照） |
 
-縺昴ｌ莉･螟厄ｼ・ttention縲］orm縲∝沂繧∬ｾｼ縺ｿ縲～lm_head`・峨・繝舌う繝亥腰菴阪〒繧ｳ繝斐・縺輔ｌ縺ｾ縺吶・
-`I` 縺ｯ `E` 縺ｧ蜑ｲ繧雁・繧後ｋ蠢・ｦ√′縺ゅｊ縲√◎縺・〒縺ｪ縺代ｌ縺ｰ譛牙柑縺ｪ `E` 縺ｮ荳隕ｧ繧堤､ｺ縺励※繝・・繝ｫ縺梧拠蜷ｦ縺励∪縺吶・
+それ以外（attention、norm、埋め込み、`lm_head`）はバイト単位でコピーされます。
+`I` は `E` で割り切れる必要があり、そうでなければ有効な `E` の一覧を示してツールが拒否します。
 
-蜃ｺ蜉帙Ξ繧､繧｢繧ｦ繝医・讓呎ｺ悶・ HF Mixtral 繝ｬ繧､繧｢繧ｦ繝茨ｼ・model.layers.{i}.mlp.experts.{e}.*` +
-`model.layers.{i}.mlp.gate.weight`・峨・ 縺､莉･荳翫・ `model-XXXXX-of-YYYYY.safetensors` 繧ｷ繝｣繝ｼ繝峨・
-`model.safetensors.index.json`縲∵嶌縺肴鋤縺医ｉ繧後◆ `config.json`縲√さ繝斐・縺輔ｌ縺溘ヨ繝ｼ繧ｯ繝翫う繧ｶ縺ｮ
-繧ｵ繧､繝峨き繝ｼ縺ｧ縺吶・
+出力レイアウトは標準の HF Mixtral レイアウト（`model.layers.{i}.mlp.experts.{e}.*` +
+`model.layers.{i}.mlp.gate.weight`）、1 つ以上の `model-XXXXX-of-YYYYY.safetensors` シャード、
+`model.safetensors.index.json`、書き換えられた `config.json`、コピーされたトークナイザの
+サイドカーです。
 
-`config.json` 縺ｫ縺ｯ `num_local_experts=E`縲～num_experts_per_tok=k`縲・
-`architectures=["MixtralForCausalLM"]`・・--out-arch` 縺ｧ荳頑嶌縺榊庄閭ｽ・峨～intermediate_size = I/E`
-・・xpert 縺ゅ◆繧翫・蟷・・F Mixtral 縺ｮ諷｣鄙抵ｼ峨′蜈･繧翫√＆繧峨↓ `dense2moe` 繝悶Ο繝・け縺ｨ縺励※蜈・・
-繝｢繝・Ν縲～E`縲～k`縲“rouping縲《eed縲〉outer 繝｢繝ｼ繝・繧ｹ繧ｱ繝ｼ繝ｫ縲∝・縺ｮ dense `intermediate_size`縲・
-蜴ｳ蟇・・讒区・縺梧・遶九☆繧九°縺ｩ縺・°縲ゞTC 繧ｿ繧､繝繧ｹ繧ｿ繝ｳ繝励′險倬鹸縺輔ｌ縺ｾ縺吶・
+`config.json` には `num_local_experts=E`、`num_experts_per_tok=k`、
+`architectures=["MixtralForCausalLM"]`（`--out-arch` で上書き可能）、`intermediate_size = I/E`
+（expert あたりの幅。HF Mixtral の慣習）が入り、さらに `dense2moe` ブロックとして元の
+モデル、`E`、`k`、grouping、seed、router モード/スケール、元の dense `intermediate_size`、
+厳密再構成が成立するかどうか、UTC タイムスタンプが記録されます。
 
-## 繧｢繝ｼ繧ｭ繝・け繝√Ε繧｢繝繝励ち
+## アーキテクチャアダプタ
 
-`convert` 縺ｯ MLP 縺ｮ蜻ｽ蜷崎ｦ冗ｴ・ｒ**繝・Φ繧ｽ繝ｫ蜷・*縺九ｉ隱崎ｭ倥＠縺ｾ縺呻ｼ郁ｨｭ螳壹・ `model_type` 縺ｯ
-繧ｯ繝ｭ繧ｹ繝√ぉ繝・け縺ｮ縺ｿ縺ｧ縲∫泝逶ｾ縺後≠繧後・隴ｦ蜻翫ｒ陦ｨ遉ｺ縺励√ユ繝ｳ繧ｽ繝ｫ蜷阪′蜆ｪ蜈医＆繧後∪縺呻ｼ峨Ａ--arch auto`
-・域里螳夲ｼ峨・縺昴ｌ繧呈､懷・縺励※邨先棡繧定｡ｨ遉ｺ縺励～--arch <name>` 縺ｯ隕冗ｴ・ｒ蠑ｷ蛻ｶ縺励∪縺吶・
-`archmap.py` 縺ｯ邏皮ｲ九↑繝薙Η繝ｼ/螟画鋤繝ｬ繧､繝､縺ｧ縲∬｡後・霆｢鄂ｮ繧・・蜑ｲ縺縺代ｒ陦後＞縲∝､縺ｮ蜀阪せ繧ｱ繝ｼ繝ｫ繧・
-荳ｦ縺ｹ譖ｿ縺医・豎ｺ縺励※陦後＞縺ｾ縺帙ｓ縲・
+`convert` は MLP の命名規約を**テンソル名**から認識します（設定の `model_type` は
+クロスチェックのみで、矛盾があれば警告を表示し、テンソル名が優先されます）。`--arch auto`
+（既定）はそれを検出して結果を表示し、`--arch <name>` は規約を強制します。
+`archmap.py` は純粋なビュー/変換レイヤで、行の転置や分割だけを行い、値の再スケールや
+並べ替えは決して行いません。
 
-| `--arch` | 繝・Φ繧ｽ繝ｫ蜷・| 豁｣隕上・繝・ヴ繝ｳ繧ｰ |
+| `--arch` | テンソル名 | 正規マッピング |
 | --- | --- | --- |
-| `llama` | `*.layers.N.mlp.{gate,up,down}_proj` | 諱堤ｭ会ｼ・wiglu・・|
-| `updown` | `*.layers.N.mlp.{up,down}_proj` | 諱堤ｭ峨∵ｴｻ諤ｧ蛹悶・險ｭ螳壹°繧・|
-| `phi3` | `*.layers.N.mlp.gate_up_proj` `[2I,H]` | 陦悟・蜑ｲ: `[:I]` 縺・gate縲～[I:]` 縺・up |
-| `gpt2` | `transformer.h.N.mlp.{c_fc,c_proj}` | Conv1D 霆｢鄂ｮ: `[H,I]竊置p`縲～[I,H]竊壇own` |
-| `falcon` | `*.mlp.{dense_h_to_4h,dense_4h_to_h}` | 荳｡譁ｹ霆｢鄂ｮ・・loom 繧ょ酔讒假ｼ・|
-| `mpt` | `transformer.blocks.N.ffn.{up,down}_proj` | 繧ｨ繧､繝ｪ繧｢繧ｹ縲∬ｻ｢鄂ｮ縺ｪ縺・|
-| `bert` | `*.encoder.layer.N.{intermediate,output}.dense` | 荳｡譁ｹ霆｢鄂ｮ縲ゅお繝ｳ繧ｳ繝ｼ繝縺ｮ縺ｿ |
-| `t5` | `*.block.N.layer.M.DenseReluDense.{wi_0,wi_1,wo}` | 縺吶∋縺ｦ霆｢鄂ｮ縲ゅご繝ｼ繝井ｻ倥″ GELU |
+| `llama` | `*.layers.N.mlp.{gate,up,down}_proj` | 恒等（swiglu） |
+| `updown` | `*.layers.N.mlp.{up,down}_proj` | 恒等、活性化は設定から |
+| `phi3` | `*.layers.N.mlp.gate_up_proj` `[2I,H]` | 行分割: `[:I]` が gate、`[I:]` が up |
+| `gpt2` | `transformer.h.N.mlp.{c_fc,c_proj}` | Conv1D 転置: `[H,I]→up`、`[I,H]→down` |
+| `falcon` | `*.mlp.{dense_h_to_4h,dense_4h_to_h}` | 両方転置（bloom も同様） |
+| `mpt` | `transformer.blocks.N.ffn.{up,down}_proj` | エイリアス、転置なし |
+| `bert` | `*.encoder.layer.N.{intermediate,output}.dense` | 両方転置。エンコーダのみ |
+| `t5` | `*.block.N.layer.M.DenseReluDense.{wi_0,wi_1,wo}` | すべて転置。ゲート付き GELU |
 
-遐ｴ譽・謾ｹ蜷阪・ bias 繝ｫ繝ｼ繝ｫ: gate/up 縺ｮ bias 縺ｯ驥阪∩縺ｨ縺ｨ繧ゅ↓蛻・牡縺励∪縺吶Ｅown 縺ｮ bias 縺ｯ
-`{base}.mlp.down_proj.bias` 縺ｨ縺励※ 1 蝗槭□縺第嶌縺榊・縺励‘xpert 縺ｮ蜥後・**蠕・*縺ｫ蜉縺医ｋ蠢・ｦ√′縺ゅｊ縺ｾ縺吶・
-2 縺､縺ｮ繝ｬ繧､繝､縺檎焚縺ｪ繧玖ｦ冗ｴ・ｒ菴ｿ縺・ｴ蜷医√∪縺溘・ 1 縺､縺ｮ繝ｬ繧､繝､縺瑚､・焚縺ｫ荳閾ｴ縺吶ｋ蝣ｴ蜷医∝､画鋤縺ｯ謗ｨ貂ｬ縺帙★縺ｫ
-隧ｲ蠖薙Ξ繧､繝､縺ｮ繧､繝ｳ繝・ャ繧ｯ繧ｹ繧堤､ｺ縺励※螟ｱ謨励＠縺ｾ縺吶Ａpython examples/probe_archs.py` 縺ｯ荳願ｨ・9 縺､縺ｮ
-螳滉ｸ也阜縺ｮ隕冗ｴ・◎繧後◇繧後↓縺､縺・※蜷域・繝√ぉ繝・け繝昴う繝ｳ繝医ｒ讒狗ｯ峨＠縲・/9 PASS 繧呈悄蠕・＠縺ｾ縺吶・
+破棄/改名の bias ルール: gate/up の bias は重みとともに分割します。down の bias は
+`{base}.mlp.down_proj.bias` として 1 回だけ書き出し、expert の和の**後**に加える必要があります。
+2 つのレイヤが異なる規約を使う場合、または 1 つのレイヤが複数に一致する場合、変換は推測せずに
+該当レイヤのインデックスを示して失敗します。`python examples/probe_archs.py` は上記 9 つの
+実世界の規約それぞれについて合成チェックポイントを構築し、9/9 PASS を期待します。
 
-蛻ｶ髯・ 繧ｨ繝ｳ繧ｳ繝ｼ繝蟆ら畑縺ｮ繝√ぉ繝・け繝昴う繝ｳ繝茨ｼ・ERT・峨↓縺ｯ causal-LM 繝倥ャ繝峨′縺ゅｊ縺ｾ縺帙ｓ縲ゅヤ繝ｼ繝ｫ縺ｯ
-FFN 驥阪∩繧貞､画鋤縺励∪縺吶′縲√・繝・ラ縺ｯ霑ｽ蜉縺励∪縺帙ｓ縲ゅΛ繝ｳ繧ｿ繧､繝謌先棡迚ｩ縺ｯ萓晉┯縺ｨ縺励※ Mixtral 縺ｮ
-expert/router 繝ｬ繧､繧｢繧ｦ繝医〒縺呻ｼ医た繝ｼ繧ｹ縺ｮ繝吶・繧ｹ繝励Ξ繝輔ぅ繝・け繧ｹ莉倥″縲∽ｾ・ `transformer.h.0.mlp.experts.*`・峨・
-螟画鋤貂医∩繝｢繝・Ν繧定ｪｭ繧縺吶∋縺ｦ縺ｮ stage-2 繧ｳ繝槭Φ繝会ｼ・verify`縲～oracle`縲～auto`縲～place`縲～pack`縲～prove`・峨・
-`layers.py` 邨檎罰縺ｧ繝・Φ繧ｽ繝ｫ蜷阪°繧峨Ξ繧､繝､縺ｮ繝吶・繧ｹ繧呈､懷・縺吶ｋ縺溘ａ縲√←縺ｮ繧｢繝繝励ち縺後メ繧ｧ繝・け繝昴う繝ｳ繝医ｒ
-逕滓・縺励◆縺九↓髢｢菫ゅ↑縺丞虚菴懊＠縺ｾ縺吶Ａmodel.layers.N` 縺ｯ llama 繝輔ぃ繝溘Μ縺ｮ譌｢螳壼ｽ｢迥ｶ縺ｫ縺吶℃縺ｾ縺帙ｓ縲・
-GGUF 繧ｵ繝昴・繝医・縺ゅｊ縺ｾ縺帙ｓ縲・
+制限: エンコーダ専用のチェックポイント（BERT）には causal-LM ヘッドがありません。ツールは
+FFN 重みを変換しますが、ヘッドは追加しません。ランタイム成果物は依然として Mixtral の
+expert/router レイアウトです（ソースのベースプレフィックス付き、例: `transformer.h.0.mlp.experts.*`）。
+変換済みモデルを読むすべての stage-2 コマンド（`verify`、`oracle`、`auto`、`place`、`pack`、`prove`）は
+`layers.py` 経由でテンソル名からレイヤのベースを検出するため、どのアダプタがチェックポイントを
+生成したかに関係なく動作します。`model.layers.N` は llama ファミリの既定形状にすぎません。
+GGUF サポートはありません。
 
-## expert 縺ｮ蜥後′ dense FFN 縺ｨ遲峨＠縺上↑繧狗炊逕ｱ
+## expert の和が dense FFN と等しくなる理由
 
-SwiGLU FFN 縺ｧ縲～act` 縺御ｸｭ髢薙・繧ｯ繝医Ν縺ｫ隕∫ｴ縺斐→縺ｫ驕ｩ逕ｨ縺輔ｌ繧九→縺励∪縺・
-
-```
-FFN(h) = W_down ﾂｷ ( act(W_gate ﾂｷ h) 竓・(W_up ﾂｷ h) )
-```
-
-`W_down` 縺ｯ `I` 蛻励～W_gate`/`W_up` 縺ｯ `I` 陦後ｒ謖√■縺ｾ縺吶ＡI` 蛟九・荳ｭ髢薙う繝ｳ繝・ャ繧ｯ繧ｹ縺ｮ**莉ｻ諢上・**蛻・牡
-`{S_1 窶ｦ S_E}` 繧貞叙繧翫～W_down^e = W_down[:, S_e]`縲～W_gate^e = W_gate[S_e, :]`縲・
-`W_up^e = W_up[S_e, :]` 縺ｨ縺励∪縺吶Ａact` 縺ｨ `竓兪 縺ｯ隕∫ｴ縺斐→縺ｪ縺ｮ縺ｧ縲‘xpert 縺ｫ繧上◆繧句柱縺ｯ
-縺吶∋縺ｦ縺ｮ鬆・ｒ縺｡繧・≧縺ｩ 1 蝗槭★縺､菫昴■縺ｾ縺・
+SwiGLU FFN で、`act` が中間ベクトルに要素ごとに適用されるとします:
 
 ```
-ﾎ｣_e W_down^e ﾂｷ ( act(W_gate^e ﾂｷ h) 竓・(W_up^e ﾂｷ h) )  =  FFN(h)
+FFN(h) = W_down · ( act(W_gate · h) ⊙ (W_up · h) )
 ```
 
-縺薙ｌ縺ｯ騾｣邯壹メ繝｣繝ｳ繧ｯ縺ｧ繧ゅ√す繝ｼ繝我ｻ倥″繝ｩ繝ｳ繝繝鄂ｮ謠帙〒繧ゅ］orm 縺ｧ荳ｦ縺ｹ縺滄・ｺ上〒繧よ・遶九＠縺ｾ縺吶・
-鄂ｮ謠帙ｂ縺ｾ縺溷・蜑ｲ縺縺九ｉ縺ｧ縺吶ゅユ繧ｹ繝医・縺薙ｌ繧呈焚蛟､逧・↓險ｼ譏弱＠縺ｾ縺呻ｼ・loat32 縺ｧ `max abs diff < 1e-5`縲・
-BF16 菫晏ｭ倥・驥阪∩縺ｧ繧ょ酔讒假ｼ峨・
-**縺薙ｌ繧貞宍蟇・↓縺吶ｋ豕ｨ諢冗せ:** router 縺ｯ蜈ｨ expert 縺ｫ蟇ｾ縺励※驥阪∩ `1.0` 繧貞ｯ・ｸ弱＠縺ｪ縺代ｌ縺ｰ縺ｪ繧峨★縲・
-softmax 縺ｮ蜀肴ｭ｣隕丞喧縺瑚ｵｷ縺阪※縺ｯ縺ｪ繧峨★縲√°縺､ `k = E` 縺ｧ縺ゅｋ蠢・ｦ√′縺ゅｊ縺ｾ縺吶Ａ--router-mode none` 縺・
-譖ｸ縺榊・縺吶・縺ｯ縺昴・迥ｶ諷具ｼ亥・ 1 縺ｮ `[E, H]` router・峨〒縲～--exact` 縺ｯ `k = E` 莉倥″縺ｮ
-`--router-mode none` 縺ｮ逵∫払蠖｢縺ｧ縺吶・
+`W_down` は `I` 列、`W_gate`/`W_up` は `I` 行を持ちます。`I` 個の中間インデックスの**任意の**分割
+`{S_1 … S_E}` を取り、`W_down^e = W_down[:, S_e]`、`W_gate^e = W_gate[S_e, :]`、
+`W_up^e = W_up[S_e, :]` とします。`act` と `⊙` は要素ごとなので、expert にわたる和は
+すべての項をちょうど 1 回ずつ保ちます:
 
-`--router-mode none` 縺ｨ荳邱偵↓ `--router-scale` 繧呈ｸ｡縺励◆蝣ｴ蜷医√せ繧ｱ繝ｼ繝ｫ縺輔ｌ縺滄㍾縺ｿ縺ｯ荳榊､画擅莉ｶ繧・
-螢翫☆縺溘ａ縲√◎縺ｮ蛟､縺ｯ・郁ｭｦ蜻贋ｻ倥″縺ｧ・臥┌隕悶＆繧後∪縺吶ょｮ滄圀縺ｮ謗ｨ隲悶・ `softmax` + top-k 繧剃ｽｿ縺・・縺ｧ縲・
-荳願ｨ倥・ ones-router 讒区・繧剃ｽｿ繧上↑縺・剞繧翫∝､画鋤蠕後・繝｢繝・Ν縺ｯ*讖溯・逧・↓鬘樔ｼｼ*縺励※縺・ｋ縺縺代〒蜷御ｸ縺ｧ縺ｯ
-縺ゅｊ縺ｾ縺帙ｓ縲ゅ◎縺ｮ讒区・縺ｯ縺ｾ縺輔↓縲∝・蜑ｲ繧偵お繝ｳ繝峨ヤ繝ｼ繧ｨ繝ｳ繝峨〒讀懆ｨｼ縺ｧ縺阪ｋ繧医≧縺ｫ縺吶ｋ縺溘ａ縺ｫ蟄伜惠縺励∪縺吶・
+```
+Σ_e W_down^e · ( act(W_gate^e · h) ⊙ (W_up^e · h) )  =  FFN(h)
+```
 
-### 繧ｰ繝ｫ繝ｼ繝怜喧謌ｦ逡･
+これは連続チャンクでも、シード付きランダム置換でも、norm で並べた順序でも成立します。
+置換もまた分割だからです。テストはこれを数値的に証明します（float32 で `max abs diff < 1e-5`、
+BF16 保存の重みでも同様）。
+**これを厳密にする注意点:** router は全 expert に対して重み `1.0` を寄与しなければならず、
+softmax の再正規化が起きてはならず、かつ `k = E` である必要があります。`--router-mode none` が
+書き出すのはその状態（全 1 の `[E, H]` router）で、`--exact` は `k = E` 付きの
+`--router-mode none` の省略形です。
 
-| `--grouping` | 諢丞袖 | 繝・Φ繧ｽ繝ｫ繝・・繧ｿ縺悟ｿ・ｦ√° |
+`--router-mode none` と一緒に `--router-scale` を渡した場合、スケールされた重みは不変条件を
+壊すため、その値は（警告付きで）無視されます。実際の推論は `softmax` + top-k を使うので、
+上記の ones-router 構成を使わない限り、変換後のモデルは*機能的に類似*しているだけで同一では
+ありません。その構成はまさに、分割をエンドツーエンドで検証できるようにするために存在します。
+
+### グループ化戦略
+
+| `--grouping` | 意味 | テンソルデータが必要か |
 | --- | --- | --- |
-| `contiguous` | expert `e` 縺瑚｡・`[eﾂｷI/E, (e+1)ﾂｷI/E)` 繧貞叙繧・| 縺・＞縺・|
-| `norm` | 荳ｭ髢薙Θ繝九ャ繝医ｒ蟇ｾ蠢懊☆繧・`gate_proj`・医↑縺代ｌ縺ｰ `up_proj`・芽｡後・ L2 繝弱Ν繝縺ｧ荳ｦ縺ｹ譖ｿ縺医※縺九ｉ繝√Ε繝ｳ繧ｯ蛹悶ゅ碁㍾隕√阪↑繝ｦ繝九ャ繝医ｒ expert 髢薙↓蛻・淵縺輔○繧・| 縺ｯ縺・ｼ医Ξ繧､繝､縺斐→縺ｫ 1 繝・Φ繧ｽ繝ｫ繧剃ｽ吝・縺ｫ 1 蝗櫁ｪｭ繧・・|
-| `random` | 繝ｬ繧､繝､縺斐→縺ｮ繧ｷ繝ｼ繝我ｻ倥″鄂ｮ謠幢ｼ・--seed + layer`・・| 縺・＞縺・|
+| `contiguous` | expert `e` が行 `[e·I/E, (e+1)·I/E)` を取る | いいえ |
+| `norm` | 中間ユニットを対応する `gate_proj`（なければ `up_proj`）行の L2 ノルムで並べ替えてからチャンク化。「重要」なユニットを expert 間に分散させる | はい（レイヤごとに 1 テンソルを余分に 1 回読む） |
+| `random` | レイヤごとのシード付き置換（`--seed + layer`） | いいえ |
 
-3 縺､縺ｨ繧ょ宍蟇・↑蛻・牡縺ｧ縺吶Ａ--seed` 縺ｯ `random` 繧ｰ繝ｫ繝ｼ繝怜喧縺ｨ `random` router 蛻晄悄蛹悶ｒ
-蜀咲樟蜿ｯ閭ｽ縺ｫ縺励∪縺吶・
+3 つとも厳密な分割です。`--seed` は `random` グループ化と `random` router 初期化を
+再現可能にします。
 
-### router 繝｢繝ｼ繝・
+### router モード
 
-| `--router-mode` | 繝・Φ繧ｽ繝ｫ縺ｮ荳ｭ霄ｫ |
+| `--router-mode` | テンソルの中身 |
 | --- | --- |
-| `uniform`・域里螳夲ｼ・| 螳壽焚 `scale/E`・・xpert 荳翫・ softmax 縺御ｸ讒倥↓縺ｪ繧具ｼ・|
-| `random` | `scale ﾂｷ N(0, 1/竏唏)`縲√す繝ｼ繝我ｻ倥″ |
-| `importance` | expert 縺斐→縺ｮ蜊倅ｽ阪ヮ繝ｫ繝蟷ｳ蝮・ｒ蟷ｳ蝮・1 縺ｫ豁｣隕丞喧縺励～H` 縺ｫ繝悶Ο繝ｼ繝峨く繝｣繧ｹ繝医＠縺ｦ `scale` 繧呈寺縺代◆繧ゅ・ |
-| `none` | 蜴ｳ蟇・↑蜈ｨ 1・・cale 縺ｯ辟｡隕厄ｼ俄・蜀肴ｧ区・讀懆ｨｼ逕ｨ縺ｮ繝代せ |
+| `uniform`（既定） | 定数 `scale/E`（expert 上の softmax が一様になる） |
+| `random` | `scale · N(0, 1/√H)`、シード付き |
+| `importance` | expert ごとの単位ノルム平均を平均 1 に正規化し、`H` にブロードキャストして `scale` を掛けたもの |
+| `none` | 厳密な全 1（scale は無視）— 再構成検証用のパス |
 
-router 縺ｯ蟶ｸ縺ｫ `float32`・・[E, H]`縲√Ξ繧､繝､縺ゅ◆繧・`EﾂｷH` 繝代Λ繝｡繝ｼ繧ｿ・峨〒譖ｸ縺榊・縺輔ｌ縺ｾ縺吶ょｰ上＆縺上・
-繝ｭ繝ｼ繝峨☆繧九・縺ｫ譛繧ょｮ牙・縺縺九ｉ縺ｧ縺吶・
+router は常に `float32`（`[E, H]`、レイヤあたり `E·H` パラメータ）で書き出されます。小さく、
+ロードするのに最も安全だからです。
 
-## 繝代Λ繝｡繝ｼ繧ｿ險育ｮ暦ｼ・estimate`・・
+## パラメータ計算（`estimate`）
 
 ```
-attention   = L ﾂｷ ( Hﾂｷd_q + 2ﾂｷHﾂｷd_kv + d_qﾂｷH )      d_q = headsﾂｷhead_dim, d_kv = kv_headsﾂｷhead_dim
-mlp         = L ﾂｷ 3ﾂｷHﾂｷI        (swiglu; 2ﾂｷHﾂｷI for up/down-only MLPs)
-embeddings  = VﾂｷH              (+ VﾂｷH for lm_head when tie_word_embeddings is false)
-norms       = (2ﾂｷL + 1)ﾂｷH
-router      = LﾂｷEﾂｷH
+attention   = L · ( H·d_q + 2·H·d_kv + d_q·H )      d_q = heads·head_dim, d_kv = kv_heads·head_dim
+mlp         = L · 3·H·I        (swiglu; 2·H·I for up/down-only MLPs)
+embeddings  = V·H              (+ V·H for lm_head when tie_word_embeddings is false)
+norms       = (2·L + 1)·H
+router      = L·E·H
 ```
 
-MoE 螟画鋤縺ｯ譛蛻昴・ 4 縺､繧貞､峨∴縺ｾ縺帙ｓ縲ゅ＠縺溘′縺｣縺ｦ:
+MoE 変換は最初の 4 つを変えません。したがって:
 
 ```
 total   = attention + mlp + embeddings + norms            (invariant, + router)
-active  = attention + embeddings + norms + router + (k/E)ﾂｷmlp
+active  = attention + embeddings + norms + router + (k/E)·mlp
 ```
 
-**荳矩剞縺ｯ dense 縺ｮ谿九ｊ縺ｧ縺吶・* `k/E 竊・0` 縺ｨ縺吶ｋ縺ｨ `active 竊・attention + embeddings + norms` 縺ｫ
-縺ｪ繧翫∪縺吶ら岼讓吶・譛牙柑繝代Λ繝｡繝ｼ繧ｿ謨ｰ縺後％繧後ｒ荳句屓繧句ｴ蜷医√←繧薙↑ `E`/`k` 縺ｧ繧ょ芦驕斐〒縺阪∪縺帙ｓ縲Ａestimate` 縺ｯ
-縺昴・譌ｨ繧定｡ｨ遉ｺ縺励∽ｸ矩剞繧堤､ｺ縺励∪縺呻ｼ域怙濶ｯ繧ｱ繝ｼ繧ｹ縺ｯ菴ｿ逕ｨ蜿ｯ閭ｽ縺ｪ譛螟ｧ `E` 縺ｧ縺ｮ `k=1`・峨・attention 縺縺・縺・
-逶ｮ讓吶ｒ雜・∴繧句ｴ蜷医｀oE 縺ｮ surgery 縺ｧ縺ｯ縺ｾ縺｣縺溘￥蜉ｩ縺代↓縺ｪ繧翫∪縺帙ｓ縲ら岼讓吶↓蛻ｰ驕斐☆繧句燕縺ｫ attention 繧・
-繧ｹ繝代・繧ｹ蛹悶∪縺溘・蛻・ｧ｣・・QA/MQA縲∽ｽ弱Λ繝ｳ繧ｯ縲√ヶ繝ｭ繝・け逍趣ｼ峨☆繧句ｿ・ｦ√′縺ゅｊ縺ｾ縺吶・
+**下限は dense の残りです。** `k/E → 0` とすると `active → attention + embeddings + norms` に
+なります。目標の有効パラメータ数がこれを下回る場合、どんな `E`/`k` でも到達できません。`estimate` は
+その旨を表示し、下限を示します（最良ケースは使用可能な最大 `E` での `k=1`）。*attention だけ*が
+目標を超える場合、MoE の surgery ではまったく助けになりません。目標に到達する前に attention を
+スパース化または分解（GQA/MQA、低ランク、ブロック疎）する必要があります。
 
-### 險育ｮ嶺ｾ・ 27B 逶ｸ蠖薙・ Llama 讒区・
+### 計算例: 27B 相当の Llama 構成
 
-`examples/27b/config.json`: hidden 5120縲・4 繝ｬ繧､繝､縲（ntermediate 13824縲・0 繝倥ャ繝峨・ KV 繝倥ャ繝峨・
-隱槫ｽ・256000縲「ntied縲・
+`examples/27b/config.json`: hidden 5120、64 レイヤ、intermediate 13824、40 ヘッド、8 KV ヘッド、
+語彙 256000、untied。
 
-| 蛹ｺ蛻・| 繝代Λ繝｡繝ｼ繧ｿ謨ｰ |
+| 区分 | パラメータ数 |
 | --- | --- |
-| attention | 62,914,560 ﾃ・64 = **4,026,531,840**・・9.90%・・|
-| mlp | 212,336,640 ﾃ・64 = **13,589,544,960**・・7.15%・・|
-| embeddings | 256000ﾂｷ5120ﾂｷ2 = **2,621,440,000**・・2.95%・・|
-| norms | 129ﾂｷ5120 = **660,480** |
-| **蜷郁ｨ・* | **20,238,177,280**・・0.24 B・・|
-| dense 縺ｮ谿九ｊ | **6,648,632,320**・・.65 B・・|
+| attention | 62,914,560 × 64 = **4,026,531,840**（19.90%） |
+| mlp | 212,336,640 × 64 = **13,589,544,960**（67.15%） |
+| embeddings | 256000·5120·2 = **2,621,440,000**（12.95%） |
+| norms | 129·5120 = **660,480** |
+| **合計** | **20,238,177,280**（20.24 B） |
+| dense の残り | **6,648,632,320**（6.65 B） |
 
-`--target-active 3B` 竊・**蛻ｰ驕比ｸ崎・**: attention 縺縺代〒 4.03 B 縺ゅｊ縲‥ense 縺ｮ谿九ｊ縺ｯ 6.65 B 縺ｧ縺吶・
-`E=64` 縺ｧ縺ｮ譛濶ｯ縺ｮ `k=1` 荳矩剞縺ｯ 6,881,940,480・・.88 B・峨〒縺吶・ B 繧帝＃謌舌☆繧九↓縺ｯ attention *縺ｨ*
-embeddings 縺ｮ荳｡譁ｹ繧偵せ繝代・繧ｹ蛹悶☆繧句ｿ・ｦ√′縺ゅｊ縲√％縺ｮ繝・・繝ｫ縺ｮ遽・峇螟悶〒縺吶Ａestimate` 縺ｯ縺斐∪縺九＆縺壹↓
-縺昴・譌ｨ繧定｡ｨ遉ｺ縺励∪縺吶・
+`--target-active 3B` → **到達不能**: attention だけで 4.03 B あり、dense の残りは 6.65 B です。
+`E=64` での最良の `k=1` 下限は 6,881,940,480（6.88 B）です。3 B を達成するには attention *と*
+embeddings の両方をスパース化する必要があり、このツールの範囲外です。`estimate` はごまかさずに
+その旨を表示します。
 
-`--target-total 27B` 繧ょ挨縺ｮ逅・罰縺ｧ蛻ｰ驕比ｸ崎・縺ｧ縺吶らｷ上ヱ繝ｩ繝｡繝ｼ繧ｿ謨ｰ縺ｯ MoE 螟画鋤縺ｧ荳榊､峨□縺九ｉ縺ｧ縺吶・
-`estimate` 縺ｯ謨ｰ蛟､繧偵〒縺｣縺｡荳翫￡繧倶ｻ｣繧上ｊ縺ｫ縲∝ｿ・ｦ√→縺ｪ繧句咲紫・遺沿1.33ﾃ励√◆縺ｨ縺医・ intermediate_size
-竕・8,432 縺ｾ縺溘・ 竕・5 繝ｬ繧､繝､・峨ｒ蝣ｱ蜻翫＠縺ｾ縺吶・
+`--target-total 27B` も別の理由で到達不能です。総パラメータ数は MoE 変換で不変だからです。
+`estimate` は数値をでっち上げる代わりに、必要となる倍率（≈1.33×、たとえば intermediate_size
+≈18,432 または ≈85 レイヤ）を報告します。
 
-## 繧ｹ繝医Μ繝ｼ繝溘Φ繧ｰ縺ｨ蜃ｺ蜉帙・螳牙・諤ｧ
+## ストリーミングと出力の安全性
 
-* 蜷梧凾縺ｫ逕溘″縺ｦ縺・ｋ縺ｮ縺ｯ蜈･蜉帙ユ繝ｳ繧ｽ繝ｫ 1 縺､縺ｨ蜃ｺ蜉帙す繝｣繝ｼ繝峨ヰ繝・ヵ繧｡ 1 縺､縺縺代〒縺吶ょ・蜉帙ユ繝ｳ繧ｽ繝ｫ縺ｯ
-  縺昴ｌ縺槭ｌ縺ｮ繧ｷ繝｣繝ｼ繝峨°繧・`seek`/`read` 縺ｧ隱ｭ縺ｾ繧後∪縺呻ｼ医Δ繝・Ν蜈ｨ菴薙・ mmap 縺ｯ縺励∪縺帙ｓ・峨・
-* 蜃ｺ蜉帙す繝｣繝ｼ繝峨・ `--shard-size-mb`・域里螳・1024・峨∪縺ｧ雋ｪ谺ｲ縺ｫ隧ｰ繧√ｉ繧後∵怙蠕後↓繝ｪ繝阪・繝縺輔ｌ繧九・縺ｧ縲・
-  `model-XXXXX-of-YYYYY` 縺ｯ蟶ｸ縺ｫ逵溘・繧ｷ繝｣繝ｼ繝画焚繧堤､ｺ縺励∪縺吶・
-* `--out` 縺ｯ譁ｰ隕上∪縺溘・遨ｺ縺ｧ縺ゅｋ蠢・ｦ√′縺ゅｊ縺ｾ縺吶Ａ--force` 繧剃ｻ倥￠繧九→縲∝・蜉帙ョ繧｣繝ｬ繧ｯ繝医Μ蜀・・譌｢蟄倥・
-  `*.safetensors`/`*.json` 縺梧嶌縺崎ｾｼ縺ｿ蜑阪↓蜑企勁縺輔ｌ・医◎縺ｮ譌ｨ縺悟ｱ蜻翫＆繧後∪縺呻ｼ峨√◎繧御ｻ･螟悶↓縺ｯ
-  隗ｦ繧後∪縺帙ｓ縲・
-* `--dtype preserve`・域里螳夲ｼ峨・蜷・ユ繝ｳ繧ｽ繝ｫ縺ｮ蜈・・ dtype・・F32`縲～F16`縲～BF16`・峨ｒ菫昴■縺ｾ縺吶・
-  BF16 縺ｯ繧ｹ繝ｩ繧､繧ｹ縺ｮ縺溘ａ縺ｫ float32 縺ｸ繝・さ繝ｼ繝峨＆繧後〉ound-to-nearest-even 縺ｧ蜀阪お繝ｳ繧ｳ繝ｼ繝峨＆繧後ｋ縺溘ａ縲・
-  蛻・牡縺ｯ bf16 縺ｧ陦ｨ迴ｾ蜿ｯ閭ｽ縺ｪ蛟､縺ｫ蟇ｾ縺励※繝薙ャ繝亥宍蟇・〒縲√ヵ繧｡繧､繝ｫ繧帝ｻ吶▲縺ｦ蠎・￡繧九％縺ｨ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・
-* `--dry-run` 縺ｯ譖ｸ縺崎ｾｼ縺ｾ縺壹↓繝励Λ繝ｳ縲∝ｽ｢迥ｶ縲∝・蜉帙し繧､繧ｺ繧定ｨ育ｮ励＠縺ｾ縺吶・
-* 騾ｲ謐苓｡鯉ｼ・[dense2moe] ...` 縺ｨ `[warn] ...`・峨・ **stderr** 縺ｫ蜃ｺ繧九◆繧√《tdout 縺ｯ
-  讖滓｢ｰ蜿ｯ隱ｭ縺ｮ縺ｾ縺ｾ縺ｧ縺吶ＡDENSE2MOE_QUIET=1` 縺ｧ謚大宛縺ｧ縺阪∪縺吶・
+* 同時に生きているのは入力テンソル 1 つと出力シャードバッファ 1 つだけです。入力テンソルは
+  それぞれのシャードから `seek`/`read` で読まれます（モデル全体の mmap はしません）。
+* 出力シャードは `--shard-size-mb`（既定 1024）まで貪欲に詰められ、最後にリネームされるので、
+  `model-XXXXX-of-YYYYY` は常に真のシャード数を示します。
+* `--out` は新規または空である必要があります。`--force` を付けると、出力ディレクトリ内の既存の
+  `*.safetensors`/`*.json` が書き込み前に削除され（その旨が報告されます）、それ以外には
+  触れません。
+* `--dtype preserve`（既定）は各テンソルの元の dtype（`F32`、`F16`、`BF16`）を保ちます。
+  BF16 はスライスのために float32 へデコードされ、round-to-nearest-even で再エンコードされるため、
+  分割は bf16 で表現可能な値に対してビット厳密で、ファイルを黙って広げることはありません。
+* `--dry-run` は書き込まずにプラン、形状、出力サイズを計算します。
+* 進捗行（`[dense2moe] ...` と `[warn] ...`）は **stderr** に出るため、stdout は
+  機械可読のままです。`DENSE2MOE_QUIET=1` で抑制できます。
 
 ## `verify`
 
-safetensors 縺ｮ繝倥ャ繝繝ｼ縺縺代ｒ隱ｭ縺ｿ・亥ｷｨ螟ｧ繝｢繝・Ν縺ｧ繧るｫ倬滂ｼ峨∵ｬ｡繧呈､懈渊縺励∪縺・
+safetensors のヘッダーだけを読み（巨大モデルでも高速）、次を検査します:
 
-* 蜷・Ξ繧､繝､縺ｫ荳雋ｫ縺励◆ `[I/E, H]` / `[H, I/E]` 蠖｢迥ｶ縺ｮ `E` 蛟九・ expert 縺後≠繧翫“ate 縺ｯ莉ｻ諢上〒縺ゅｋ縺薙→縲・
-* 蜷・Ξ繧､繝､縺ｫ蠖｢迥ｶ `[E, H]` 縺ｮ router 縺後≠繧九％縺ｨ縲・
-* dense 縺ｮ `mlp.up_proj` / `gate_proj` / `down_proj` 驥阪∩縺梧ｮ九▲縺ｦ縺・↑縺・％縺ｨ縲・
-* 髱・MLP 繝・Φ繧ｽ繝ｫ・亥錐蜑・+ 蠖｢迥ｶ + 繝代Λ繝｡繝ｼ繧ｿ謨ｰ・峨′ `--source` 縺ｨ蜷御ｸ縺ｧ縺ゅｋ縺薙→縲・
-* router 繧帝勁縺冗ｷ上ヱ繝ｩ繝｡繝ｼ繧ｿ謨ｰ縺御ｿ晏ｭ倥＆繧後√Ξ繧､繝､縺斐→縺ｮ MLP 螳ｹ驥上′菫晏ｭ倥＆繧後※縺・ｋ縺薙→縲・
-* `config.intermediate_size` 縺後ユ繝ｳ繧ｽ繝ｫ縺ｨ荳閾ｴ縺吶ｋ縺薙→縲・
-* 譛牙柑繝代Λ繝｡繝ｼ繧ｿ縺ｮ險育ｮ・ `dense + (k/E)ﾂｷmlp + router`縲ょ粋險医↓蟇ｾ縺吶ｋ蜑ｲ蜷井ｻ倥″縺ｧ陦ｨ遉ｺ縺輔ｌ縺ｾ縺吶・
+* 各レイヤに一貫した `[I/E, H]` / `[H, I/E]` 形状の `E` 個の expert があり、gate は任意であること。
+* 各レイヤに形状 `[E, H]` の router があること。
+* dense の `mlp.up_proj` / `gate_proj` / `down_proj` 重みが残っていないこと。
+* 非 MLP テンソル（名前 + 形状 + パラメータ数）が `--source` と同一であること。
+* router を除く総パラメータ数が保存され、レイヤごとの MLP 容量が保存されていること。
+* `config.intermediate_size` がテンソルと一致すること。
+* 有効パラメータの計算: `dense + (k/E)·mlp + router`。合計に対する割合付きで表示されます。
 
-邨ゆｺ・さ繝ｼ繝峨・謌仙粥譎・`0`縲∝､ｱ謨玲凾 `1`縲∽ｽｿ逕ｨ譁ｹ豕・險ｭ螳壹お繝ｩ繝ｼ譎・`2` 縺ｧ縺吶・
+終了コードは成功時 `0`、失敗時 `1`、使用方法/設定エラー時 `2` です。
 
-## 繝・せ繝・
+## テスト
 
 ```powershell
-cd C:\Users\rinde\.openclaw\workspace
-python -m unittest discover -s tools\dense2moe\tests -v
+cd fmoe
+python -m unittest discover -s tests -v
 ```
 
-279 蛟九・繝・せ繝茨ｼ・tage 1 縺・27縲《tage 2 縺・24縲∥uto 縺・16縲｝lace 縺・27縲》rain 縺・18縲“guf 縺・8縲・
-archmap 縺・10縲｜ases 縺・10縲‘xport modes 縺・95縲…o-activation 縺・13縲“roup order 縺・2縲・
-quant plan 縺・15縲〉un plan 縺・14・峨〒縲√メ繧ｧ繝・け繝昴う繝ｳ繝医↑縺励〒邏・35 遘偵∝ｮ溘メ繧ｧ繝・け繝昴う繝ｳ繝医・
-繧ｨ繝ｳ繝峨ヤ繝ｼ繧ｨ繝ｳ繝牙ｮ溯｡後ｒ蜷ｫ繧√ｋ縺ｨ邏・4 蛻・〒縺吶ゅき繝舌・遽・峇: 繝・Φ繧ｽ繝ｫ縺ｮ
-蜷榊燕/蠖｢迥ｶ/繝代Λ繝｡繝ｼ繧ｿ菫晏ｭ倥“ate 縺ゅｊ縺ｨ up/down 縺ｮ縺ｿ縺ｮ MLP 縺ｫ蟇ｾ縺吶ｋ蜴ｳ蟇・↑ expert 蜥後・蜀肴ｧ区・縲・
-contiguous/norm/random 繧ｰ繝ｫ繝ｼ繝怜喧縲。F16 縺ｮ菫晏ｭ倥｀LP bias縲∵怏蜉ｹ縺ｪ index 繧呈戟縺､
-繝槭Ν繝√す繝｣繝ｼ繝牙・蜉帙→繝槭Ν繝√す繝｣繝ｼ繝牙・蜉帙∽ｸ頑嶌縺阪・諡貞凄縲～I` 縺ｮ荳榊插遲牙・蜑ｲ縺ｮ諡貞凄縲・
-譌｢縺ｫ MoE 縺ｪ繝｢繝・Ν縺ｮ蜀榊､画鋤縺ｮ諡貞凄縲∽ｸ｡譁ｹ蜷代・ safetensors 逶ｸ莠帝°逕ｨ・亥・蠑上ヱ繝・こ繝ｼ繧ｸ縺後≠繧句ｴ蜷茨ｼ峨・
-4 縺､縺ｮ router 繝｢繝ｼ繝峨☆縺ｹ縺ｦ縺ｨ seed 縺ｮ蜀咲樟諤ｧ縲∽ｺ育ｮ苓ｨ育ｮ励→ 27B/3B 縺ｮ蛻､螳壹・
-CLI 縺ｮ `estimate`/`plan` 縺ｮ謖吝虚縲・
+テストは stage 1 / stage 2 / auto / place / train / gguf / archmap / bases / export modes /
+量子化 plan / run plan に加え、sparse-MoE 系（forward / fold / distill）をカバーします。
+チェックポイントなしで約 40 秒、実チェックポイントのエンドツーエンド実行を含めると約 4 分です。カバー範囲: テンソルの
+名前/形状/パラメータ保存、gate ありと up/down のみの MLP に対する厳密な expert 和の再構成、
+contiguous/norm/random グループ化、BF16 の保存、MLP bias、有効な index を持つ
+マルチシャード入力とマルチシャード出力、上書きの拒否、`I` の不均等分割の拒否、
+既に MoE なモデルの再変換の拒否、両方向の safetensors 相互運用（公式パッケージがある場合）、
+4 つの router モードすべてと seed の再現性、予算計算と 27B/3B の判定、
+CLI の `estimate`/`plan` の挙動。
 
-Stage 2: `refmlp` 蟇ｾ 謇玖ｨ育ｮ励・ swiglu / up-down-GELU 縺ｨ蛻・牡荳榊､画擅莉ｶ縲・
-k=E 縺ｧ縺ｮ `oracle` 縺ｮ蜴ｳ蟇・ｧ縲∝腰隱ｿ縺ｪ蜉｣蛹悶√き繧ｦ繝ｳ繝医・蜷郁ｨ医′ Nﾂｷk 縺ｫ縺ｪ繧九％縺ｨ縲〉outer 縺ｮ val 邊ｾ蠎ｦ縺・
-繝√Ε繝ｳ繧ｹ莉･荳翫〒縺ゅｋ縺薙→縲《queeze 譖ｲ邱壹・蜊倩ｪｿ諤ｧ縲゛SON 縺ｨ閾ｪ蜍暮∈謚槭∽ｺ育ｮ怜・縺ｮ蜑ｲ繧雁ｽ薙※縲∵忰蟆ｾ蜆ｪ蜈医・
-蜑頑ｸ帙√ヵ繝ｩ繧ｰ縺後≠繧句ｴ蜷医・縺ｿ縺ｮ繝峨Ο繝・・縲∬ｪ､蟾ｮ荳企剞蜀・・ 2/3/4/6/8 繝薙ャ繝医ヱ繝・け蠕蠕ｩ縲・
-`examples/tiny_moe` 縺ｫ蟇ｾ縺吶ｋ `prove`縲《tage-2 CLI 7 繧ｳ繝槭Φ繝峨・繧ｹ繝｢繝ｼ繧ｯ繝・せ繝医・
+Stage 2: `refmlp` 対 手計算の swiglu / up-down-GELU と分割不変条件、
+k=E での `oracle` の厳密性、単調な劣化、カウントの合計が N·k になること、router の val 精度が
+チャンス以上であること、squeeze 曲線の単調性、JSON と自動選択、予算内の割り当て、末尾優先の
+削減、フラグがある場合のみのドロップ、誤差上限内の 2/3/4/6/8 ビットパック往復、
+`examples/tiny_moe` に対する `prove`、stage-2 CLI 7 コマンドのスモークテスト。
 
-`auto`: 繝ｬ繧､繝､讀懷・縲・撼繧ｼ繝ｭ蛻ｩ逕ｨ邇・〒繧ｰ繝ｭ繝ｼ繝舌Ν莠育ｮ励′豁｣遒ｺ縺ｫ螳医ｉ繧後ｋ縺薙→縲・
-蟆上＆縺・ｺ育ｮ励′螟ｧ縺阪＞莠育ｮ励↓蜍昴◆縺ｪ縺・％縺ｨ縲～pack.load_plan` 邨檎罰縺ｮ繝励Λ繝ｳ隱ｭ縺ｿ霎ｼ縺ｿ縺ｨ
-`pack --plan` 縺ｫ繧医ｋ `quant_manifest.json` 蜀・ン繝・ヨ縺ｮ蜀咲樟縲～--auto-k` 縺ｮ閹昴′
-`E` 繧定ｶ・∴縺壹∝￥縺｣縺溘Δ繝・Ν縺ｧ譛牙柑繝舌う繝医ｒ蜑翫ｋ縺薙→縲”idden 繝輔ぃ繧､繝ｫ縺後↑縺・ｴ蜷医・螟ｱ謨・
-・・--allow-synthetic` 謖・ｮ壽凾縺ｯ隴ｦ蜻翫＠縺ｦ邯夊｡鯉ｼ峨√ヱ繝・け貂医∩繝励Λ繝ｳ縺ｫ蟇ｾ縺吶ｋ `dequant-check` 縺ｮ PASS縲・
+`auto`: レイヤ検出、非ゼロ利用率でグローバル予算が正確に守られること、
+小さい予算が大きい予算に勝たないこと、`pack.load_plan` 経由のプラン読み込みと
+`pack --plan` による `quant_manifest.json` 内ビットの再現、`--auto-k` の膝が
+`E` を超えず、偏ったモデルで有効バイトを削ること、hidden ファイルがない場合の失敗
+（`--allow-synthetic` 指定時は警告して続行）、パック済みプランに対する `dequant-check` の PASS。
 
-`place`: 螳ｹ驥上′豎ｺ縺励※雜・℃縺輔ｌ縺ｪ縺・％縺ｨ・・RAM 繧ｼ繝ｭ縺ｮ螳溯｡後→ `--reserve-vram` 繧貞性繧・峨・
-蛛上▲縺溘ヵ繧｣繧ｯ繧ｹ繝√Ε縺ｧ譛繧ゅ・繝・ヨ縺ｪ expert 縺・VRAM 縺ｫ縲∵怙繧ゅさ繝ｼ繝ｫ繝峨↑ expert 縺・SSD 縺ｫ
-驟咲ｽｮ縺輔ｌ繧九％縺ｨ縲〃RAM 繧貞｢励ｄ縺励※繧・ms/token 隕狗ｩ阪ｂ繧翫′荳翫′繧峨↑縺・％縺ｨ縲〔-hot 隕狗ｩ阪ｂ繧翫′
-all-experts 隕狗ｩ阪ｂ繧翫ｒ蜴ｳ蟇・↓荳句屓繧九％縺ｨ縲～--plan-in` 縺ｮ蟷・′ `quant` 閾ｪ霄ｫ縺ｮ
-繝代ャ繧ｯ繧ｵ繧､繧ｺ縺ｨ繝舌う繝亥腰菴阪〒荳閾ｴ縺励※蜀咲樟縺輔ｌ繧九％縺ｨ縲～--joint` 縺・`--max-distortion` 繧貞ｮ医ｊ縲・
-豎ｺ螳夂噪縺ｧ縲∝ｮ溯｡御ｸ崎・縺ｪ荳企剞繧呈・遒ｺ縺ｪ繝｡繝・そ繝ｼ繧ｸ縺ｧ諡貞凄縺吶ｋ縺薙→縲～8GB`/`64GB`/`1.2TB` 縺ｮ繝代・繧ｹ縲・
-`--hardware auto` 縺ｮ繝輔か繝ｼ繝ｫ繝舌ャ繧ｯ邨瑚ｷｯ縲～place` CLI 縺・`fmoe-place-v1` 繝励Λ繝ｳ繧呈嶌縺榊・縺吶％縺ｨ縲・
+`place`: 容量が決して超過されないこと（VRAM ゼロの実行と `--reserve-vram` を含む）、
+偏ったフィクスチャで最もホットな expert が VRAM に、最もコールドな expert が SSD に
+配置されること、VRAM を増やしても ms/token 見積もりが上がらないこと、k-hot 見積もりが
+all-experts 見積もりを厳密に下回ること、`--plan-in` の幅が `quant` 自身の
+パックサイズとバイト単位で一致して再現されること、`--joint` が `--max-distortion` を守り、
+決定的で、実行不能な上限を明確なメッセージで拒否すること、`8GB`/`64GB`/`1.2TB` のパース、
+`--hardware auto` のフォールバック経路、`place` CLI が `fmoe-place-v1` プランを書き出すこと。
 
-螟画鋤縺ｮ騾ｲ謐励・ stderr 縺ｫ蜃ｺ縺ｾ縺吶よ椛蛻ｶ縺吶ｋ縺ｫ縺ｯ `DENSE2MOE_QUIET=1` 繧定ｨｭ螳壹＠縺ｦ縺上□縺輔＞・医ユ繧ｹ繝医ｂ
-縺昴≧縺励※縺・∪縺呻ｼ峨・
+変換の進捗は stderr に出ます。抑制するには `DENSE2MOE_QUIET=1` を設定してください（テストも
+そうしています）。
 
-`gguf`: Mixtral 縺ｮ繝ｪ繝阪・繝縺ｨ險ｭ螳壹∵嶌縺肴鋤縺亥ｾ後↓ expert/attention 繝・Φ繧ｽ繝ｫ縺後ン繝・ヨ荳閾ｴ縺吶ｋ縺薙→縲・
-Mixtral 莉･螟悶・ attention 縺悟錐蜑阪ｒ謖吶￡縺ｦ諡貞凄縺輔ｌ繧九％縺ｨ縲～--drop-shared-bias` 縺ｮ譏守､ｺ逧・ｦ∵ｱゅ・
-`--expert-scale` 縺・`w2` 縺縺代↓隗ｦ繧後ｋ縺薙→縲～auto` 繧ｹ繧ｱ繝ｼ繝ｫ縺瑚ｨｭ螳壹ヵ繝ｩ繧ｰ縺ｫ蠕薙≧縺薙→縲よ怙蠕後・繝・せ繝医・
-蜷域・ tiny 繝｢繝・Ν繧・GGUF 縺ｾ縺ｧ螟画鋤縺励〕lama-completion + llama-perplexity 繧貞ｮ溯｡後＠縺ｾ縺吶・
-荳崎ｶｳ縺励※縺・ｋ隕∫ｴ・医ヰ繧､繝翫Μ / 螟画鋤蝎ｨ繧ｽ繝ｼ繧ｹ / venv・峨ｒ遉ｺ縺励※繧ｹ繧ｭ繝・・縺吶ｋ縺九・
-`DENSE2MOE_TEST_DOWNLOAD=1` 縺ｧ蜿門ｾ励〒縺阪∪縺吶・
+`gguf`: Mixtral のリネームと設定、書き換え後に expert/attention テンソルがビット一致すること、
+Mixtral 以外の attention が名前を挙げて拒否されること、`--drop-shared-bias` の明示的要求、
+`--expert-scale` が `w2` だけに触れること、`auto` スケールが設定フラグに従うこと。最後のテストは
+合成 tiny モデルを GGUF まで変換し、llama-completion + llama-perplexity を実行します。
+不足している要素（バイナリ / 変換器ソース / venv）を示してスキップするか、
+`DENSE2MOE_TEST_DOWNLOAD=1` で取得できます。
 
-`export modes`・・tests/test_export_modes.py`縲・5 繝・せ繝茨ｼ・ 繧ｱ繧､繝代ン繝ｪ繝・ぅ繝槭ヨ繝ｪ繧ｯ繧ｹ縺・
-蜈ｨ繧｢繝繝励ち繧偵き繝舌・縺励～moe_gguf` 繧剃ｸｻ蠑ｵ縺吶ｋ縺ｮ縺ｯ llama 縺縺代〒縺ゅｋ縺薙→縲～--mode auto` 縺・
-llama 縺ｧ縺ｯ `moe` + 逅・罰繧偵・ 繝輔ぃ繝溘Μ縺吶∋縺ｦ縺ｧ縺ｯ `collapsed` + 逅・罰繧定ｿ斐☆縺薙→縲“pt2 縺ｫ蟇ｾ縺吶ｋ
-`--mode moe` 縺後ヵ繧｡繝溘Μ縲∫炊逕ｱ縲√・繝医Μ繧ｯ繧ｹ縺ｨ縺ｨ繧ゅ↓螟ｱ謨励☆繧九％縺ｨ縲…onvert -> collapse 縺・
-contiguous/random/norm 繧ｰ繝ｫ繝ｼ繝怜喧縺ｨ F32/F16/BF16 縺ｧ llama/gpt2/t5 縺ｫ縺､縺・※**繝薙ャ繝亥宍蟇・*
-・域怙螟ｧ邨ｶ蟇ｾ蟾ｮ縺後■繧・≧縺ｩ 0.0・峨〒縺ゅｊ縲「pdown/phi3/falcon/mpt/bert 縺ｧ縺ｯ contiguous/random 縺ｧ
-縺昴≧縺ｧ縺ゅｋ縺薙→縲…ollapsed 險ｭ螳壹′蜈・・ `model_type`/`architectures` 繧呈戟縺｡ MoE 繧ｭ繝ｼ縺後↑縺・％縺ｨ縲・
-Conv1D 縺ｮ蜷代″縲∬檮蜷・`gate_up_proj`縲ゝ5 繧ｨ繝ｳ繧ｳ繝ｼ繝/繝・さ繝ｼ繝縺ｮ繧ｫ繧ｦ繝ｳ繝医′蠕蠕ｩ蠕後ｂ菫昴◆繧後ｋ縺薙→縲・
-險倬鹸縺輔ｌ縺溽ｽｮ謠帙↑縺励・ `norm` 繧ｰ繝ｫ繝ｼ繝怜喧縺悟ｯｾ蜃ｦ豕輔ｒ遉ｺ縺励※諡貞凄縺励～--source` 莉倥″縺ｧ謌仙粥縺吶ｋ縺薙→縲・
-gpt2/falcon 縺ｮ `n_ff = 4*H` 繧ｬ繝ｼ繝峨′逋ｺ轣ｫ縺吶ｋ縺薙→縲√ン繝ｫ繝峨ヴ繝ｳ縺ｮ繝代・繧ｹ縲√い繝ｼ繧ｫ繧､繝・CRC 繝√ぉ繝・け縲・
-蝗ｺ螳夂沿 requirements 繝輔ぃ繧､繝ｫ縲～--expect-ppl` 繝峨Μ繝輔ヨ縺ｮ縺・★繧後↓繧ら峩謗･繝・せ繝医′縺ゅｋ縺薙→縲・
-繧ｨ繝ｳ繝峨ヤ繝ｼ繧ｨ繝ｳ繝峨ユ繧ｹ繝茨ｼ亥ｮ・GPT-2縲’alcon 繧｢繝繝励ち荳翫・ bloom-560m縲》iny falcon縲・
-Qwen2.5-0.5B 縺ｮ collapsed縲～qwen3moe` 縺ｨ縺励※縺ｮ Qwen3-0.6B縲～arch=llama` 縺ｨ `n_expert=E` 縺ｧ
-繧ｨ繧ｯ繧ｹ繝昴・繝医＠縺溷粋謌・DeepSeek-LLM 蠖｢迥ｶ縺ｮ MQA 繝√ぉ繝・け繝昴う繝ｳ繝茨ｼ峨・
-convert -> export -> generate -> PPL 貂ｬ螳壹ｒ陦後＞縲∽ｸ崎ｶｳ縺励※縺・ｋ隕∫ｴ・医ヰ繧､繝翫Μ縲∝､画鋤蝎ｨ繧ｽ繝ｼ繧ｹ縲」env縲・
-繝√ぉ繝・け繝昴う繝ｳ繝茨ｼ・DENSE2MOE_TEST_GPT2_DIR` / `_BLOOM_DIR` / `_FALCON_DIR`・峨√∪縺溘・
-llama.cpp 縺梧拠蜷ｦ縺吶ｋ繝√ぉ繝・け繝昴う繝ｳ繝医ヨ繝ｼ繧ｯ繝翫う繧ｶ・・BPE pre-tokenizer`・会ｼ峨ｒ遉ｺ縺励※繧ｹ繧ｭ繝・・縺励∪縺吶・
-蠕瑚・・繧ｨ繧ｯ繧ｹ繝昴・繝医・繝舌げ縺ｧ縺ｯ縺ｪ縺上√メ繧ｧ繝・け繝昴う繝ｳ繝亥・縺ｮ蛻ｶ邏・→縺励※蜷肴欠縺励＆繧後∪縺吶・
+`export modes`（`tests/test_export_modes.py`、95 テスト）: ケイパビリティマトリクスが
+全アダプタをカバーし、`moe_gguf` を主張するのは llama だけであること、`--mode auto` が
+llama では `moe` + 理由を、8 ファミリすべてでは `collapsed` + 理由を返すこと、gpt2 に対する
+`--mode moe` がファミリ、理由、マトリクスとともに失敗すること、convert -> collapse が
+contiguous/random/norm グループ化と F32/F16/BF16 で llama/gpt2/t5 について**ビット厳密**
+（最大絶対差がちょうど 0.0）であり、updown/phi3/falcon/mpt/bert では contiguous/random で
+そうであること、collapsed 設定が元の `model_type`/`architectures` を持ち MoE キーがないこと、
+Conv1D の向き、融合 `gate_up_proj`、T5 エンコーダ/デコーダのカウントが往復後も保たれること、
+記録された置換なしの `norm` グループ化が対処法を示して拒否し、`--source` 付きで成功すること、
+gpt2/falcon の `n_ff = 4*H` ガードが発火すること、ビルドピンのパース、アーカイブ CRC チェック、
+固定版 requirements ファイル、`--expect-ppl` ドリフトのいずれにも直接テストがあること。
+エンドツーエンドテスト（実 GPT-2、falcon アダプタ上の bloom-560m、tiny falcon、
+Qwen2.5-0.5B の collapsed、`qwen3moe` としての Qwen3-0.6B、`arch=llama` と `n_expert=E` で
+エクスポートした合成 DeepSeek-LLM 形状の MQA チェックポイント）は
+convert -> export -> generate -> PPL 測定を行い、不足している要素（バイナリ、変換器ソース、venv、
+チェックポイント（`DENSE2MOE_TEST_GPT2_DIR` / `_BLOOM_DIR` / `_FALCON_DIR`）、または
+llama.cpp が拒否するチェックポイントトークナイザ（`BPE pre-tokenizer`））を示してスキップします。
+後者はエクスポートのバグではなく、チェックポイント側の制約として名指しされます。
 
-## 蛻ｶ髯蝉ｺ矩・/ 譌｢遏･縺ｮ繧ｮ繝｣繝・・
+## 制限事項 / 既知のギャップ
 
-* **MLP 縺ｮ蜻ｽ蜷・* 窶・9 縺､縺ｮ隕冗ｴ・ｒ隱崎ｭ倥＠縺ｾ縺呻ｼ・archmap`・・ llama/qwen/mistral/gemma縲・
-  up+down縲｝hi3 陞榊粋縲“pt2 Conv1D縲’alcon/bloom縲［pt縲｜ert縲》5縲ゅ◎繧御ｻ･螟厄ｼ・PT 縺ｮ
-  `fc1/fc2`縲∫峡閾ｪ陞榊粋縲｀oE 繧ｽ繝ｼ繧ｹ・峨・謗ｨ貂ｬ縺帙★縲∬ｦ九◆蜷榊燕繧堤､ｺ縺励※諡貞凄縺励∪縺吶・
-  Falcon/BERT/T5 縺ｯ縺ｩ縺｡繧峨・陦悟・縺ｮ蜷代″繧ょ女縺台ｻ倥￠・・nn.Linear` 縺ｮ `[I,H]` 縺ｾ縺溘・ Conv1D 縺ｮ `[H,I]`・峨・
-  隗｣豎ｺ縺輔ｌ縺溷髄縺阪・繝ｬ繧､繝､縺斐→縺ｫ險倬鹸縺輔ｌ繧九◆繧√・・お繧ｯ繧ｹ繝昴・繝医′鬟溘＞驕輔≧縺薙→縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・
-* **`down_proj.bias`** 縺ｯ蜉邂礼噪縺ｫ蛻・牡縺ｧ縺阪∪縺帙ｓ: `ﾎ｣_e (窶ｦ + b_down) = Eﾂｷb_down` 縺縺九ｉ縺ｧ縺吶ょ・縺ｮ蜷榊燕縺ｧ
-  1 蝗槭□縺台ｿ晄戟縺輔ｌ・郁ｭｦ蜻翫′蜃ｺ縺ｾ縺呻ｼ峨｀oE 縺ｮ繝輔か繝ｯ繝ｼ繝峨ヱ繧ｹ縺ｯ expert 縺ｮ蜥後・蠕後↓**1 蝗・*蜉縺医ｋ蠢・ｦ√′縺ゅｊ縲・
-  expert 縺斐→縺ｫ蜉縺医※縺ｯ縺・￠縺ｾ縺帙ｓ縲・ixtral 閾ｪ菴薙↓ MLP bias 縺ｯ縺ｪ縺・◆繧√√％繧後・縺ｾ繧後〒縺吶・
-* **荳榊插荳縺ｪ繝ｬ繧､繝､** 窶・縺吶∋縺ｦ縺ｮ繝ｬ繧､繝､縺悟酔縺・`(I, H)` 蠖｢迥ｶ繧貞・譛峨☆繧句ｿ・ｦ√′縺ゅｊ縲√Ξ繧､繝､縺斐→縺ｮ
-  expert 謨ｰ縺ｯ繧ｵ繝昴・繝医＆繧後∪縺帙ｓ縲・
-* **`train` 縺ｯ繝ｬ繧､繝､繝ｭ繝ｼ繧ｫ繝ｫ縺ｧ縲√お繝ｳ繝峨ヤ繝ｼ繧ｨ繝ｳ繝峨〒縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・* 繧ｭ繝｣繝・す繝･貂医∩蜈･蜉帑ｸ翫〒 MLP 繝ｬ繧､繝､繧・
-  蟄ｦ鄙偵＠縲∥ttention 縺ｯ螳溯｡後＠縺ｪ縺・◆繧√∝鏡驟阪′繝ｬ繧､繝､蠅・阜繧定ｶ翫∴繧九％縺ｨ縺ｯ縺ｪ縺上∝・謨｣蟄ｦ鄙偵ｄ
-  expert 荳ｦ蛻怜ｭｦ鄙偵’lash-attention縲，PU 荳翫・ AMP 繧ゅ≠繧翫∪縺帙ｓ縲Ａ--full` 縺ｯ繝ｬ繧､繝､髢薙〒 1 縺､縺ｮ
-  繧ｪ繝励ユ繧｣繝槭う繧ｶ繧貞・譛峨＠縺ｾ縺吶′縲∝推繝ｬ繧､繝､縺ｯ萓晉┯縺ｨ縺励※閾ｪ霄ｫ縺ｮ豢ｻ諤ｧ蛟､縺ｧ蟄ｦ鄙偵＠縺ｾ縺吶Ｓouter 繝｢繝ｼ繝峨・
-  繝舌ャ繝√≠縺溘ｊ 1 蝗槭・ dense 逶ｸ蠖薙ヵ繧ｩ繝ｯ繝ｼ繝会ｼ亥・ E expert縲“rad 縺ｪ縺暦ｼ峨ｒ隕√＠縲∝ｮ溘Ξ繧､繝､縺ｧ縺ｮ CPU
-  繧ｹ繝ｫ繝ｼ繝励ャ繝医・蟆上＆縺・〒縺吶ゅヨ繝ｼ繧ｯ繝翫う繧ｶ縺ｯ繝吶せ繝医お繝輔か繝ｼ繝医〒・亥ｭｦ鄙偵そ繧ｯ繧ｷ繝ｧ繝ｳ蜿ら・・峨∝沂繧∬ｾｼ縺ｿ
-  繝励Ο繧ｭ繧ｷ縺ｯ繧ｭ繝｣繝・す繝･貂医∩豢ｻ諤ｧ蛟､縺ｮ莉｣譖ｿ縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・
-* **Stage 1 縺ｯ蟄ｦ鄙偵ヤ繝ｼ繝ｫ縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・* Stage 1 縺ｫ縺ｯ陬懷勧逧・↑繝ｭ繝ｼ繝峨ヰ繝ｩ繝ｳ繧ｷ繝ｳ繧ｰ謳榊､ｱ繧・
-  expert 荳ｦ蛻励す繝｣繝ｼ繝・ぅ繝ｳ繧ｰ繧ゅ≠繧翫∪縺帙ｓ縲Ａimportance`/`norm` 縺ｯ譌｢蟄倥Θ繝九ャ繝医ｒ荳ｦ縺ｹ譖ｿ縺医ｋ縺縺代〒縲・
-  繝ｩ繝ｳ繝繝蛻晄悄蛹悶＆繧後◆ router 繧定憶縺上・縺励∪縺帙ｓ縲ゅ□縺九ｉ縺薙◎ `fit`縲～squeeze`縲～train` 縺悟ｭ伜惠縺励∪縺吶・
-* **`auto` 縺ｯ雋ｪ谺ｲ縺ｧ縺ゅｊ縲∝宍蟇・↑繧ｰ繝ｭ繝ｼ繝舌Ν譛驕ｩ隗｣縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・* water-filling 縺ｯ谿九ｊ莠育ｮ励↓
-  蜿弱∪繧峨↑縺・怙蛻昴・繧｢繝・・繧ｰ繝ｬ繝ｼ繝峨〒豁｢縺ｾ繧奇ｼ医ｈ繧雁ｮ我ｾ｡縺ｧ豈皮紫縺ｮ菴弱＞繧｢繝・・繧ｰ繝ｬ繝ｼ繝峨∈縺ｮ鄂ｮ縺肴鋤縺医・
-  陦後＞縺ｾ縺帙ｓ・峨∵ｭｪ縺ｿ縺ｯ逶ｸ莠剃ｽ懃畑繧堤┌隕悶＠縺ｦ expert 縺斐→縺ｫ貂ｬ繧峨ｌ縺ｾ縺吶ゅΞ繧､繝､蜊倅ｽ阪・繧ｳ繝槭Φ繝峨・
-  萓晉┯縺ｨ縺励※ 1 繝ｬ繧､繝､縺壹▽隗｣譫舌＠縲∝ｮ滄圀縺ｮ hidden states 繧・`.npy`/`.npz` 縺ｨ縺励※萓帷ｵｦ縺吶ｋ蠢・ｦ√′縺ゅｊ縲・
-  蜷域・繝輔か繝ｼ繝ｫ繝舌ャ繧ｯ縺ｯ驥阪∩縺ｮ諤ｧ雉ｪ縺ｧ縺吶・
-* **`auto` 縺ｫ縺ｯ譛ｬ迚ｩ縺ｮ oracle 謗・ｼ輔′蠢・ｦ√〒縺吶・* 邯ｲ鄒・噪 `C(E,k)` 縺ｯ螟ｧ縺阪↑ `E` 縺ｨ荳ｭ髢鍋噪縺ｪ `k` 縺ｧ縺ｯ
-  螳溯｡御ｸ崎・縺ｧ縺吶Ａ--max-subsets` 縺碁←逕ｨ縺輔ｌ縲∝ｮ溯｡御ｸ崎・縺ｪ `k` 縺ｯ `--auto-k` 縺ｮ繧ゅ→縺ｧ繧ｹ繧ｭ繝・・縺輔ｌ縲・
-  繧ｬ繝ｼ繝牙､悶・蝗ｺ螳・`--top-k` 縺ｯ繧ｫ繧ｦ繝ｳ繝医ｒ遉ｺ縺励※螟ｱ謨励＠縺ｾ縺吶・
-* **`place` 縺ｯ繝｢繝・Ν縺ｧ縺ゅｊ縲∝ｮ滓ｸｬ縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・* 荳螳壹・髫主ｱ､蛻･蟶ｯ蝓溘〒繝医・繧ｯ繝ｳ縺ゅ◆繧・`bytes_e` 繧・
-  1 蝗櫁ｪｭ繧縺ｨ莉ｮ螳壹＠縲√Ξ繧､繝・Φ繧ｷ縲√が繝ｼ繝舌・繝ｩ繝・・縲√く繝｣繝・す繝･縲∥ttention/蝓九ａ霎ｼ縺ｿ縺ｮ繝医Λ繝輔ぅ繝・け縲・
-  PCIe 縺ｮ遶ｶ蜷医・縺ｩ縺ｮ* k expert 縺悟酔譎ゅ↓逋ｺ轣ｫ縺吶ｋ縺九・蜷梧凾逕溯ｵｷ繝｢繝・Μ繝ｳ繧ｰ繧貞性縺ｿ縺ｾ縺帙ｓ・・ 縺､縺ｮ繝帙ャ繝医↑
-  expert 縺悟酔譎ゅ↓逋ｺ轣ｫ縺吶ｋ繝医・繧ｯ繝ｳ縺ｯ譛溷ｾ・､繧医ｊ鬮倥さ繧ｹ繝医〒縺呻ｼ峨りｲｪ谺ｲ豕輔・蜴ｳ蟇・↑譛驕ｩ隗｣縺ｧ縺ｯ縺ｪ縺上・
-  謨ｰ蛟､縺梧э蜻ｳ繧呈戟縺､縺ｫ縺ｯ繝ｩ繝ｳ繧ｿ繧､繝縺悟・蜉帙＆繧後◆繝・Φ繧ｽ繝ｫ縺斐→縺ｮ `bits`/`tier` 繧貞ｮ医ｋ蠢・ｦ√′縺ゅｊ縺ｾ縺吶・
-  dense 縺ｮ谿九ｊ・・ttention/embeddings・峨・險育判蟇ｾ雎｡螟悶〒縺吶Ａ--reserve-vram` 繧剃ｽｿ縺｣縺ｦ縺上□縺輔＞縲・
-  隕∵ｱゅ＆繧後◆ `freq/bytes` 鬆・ｺ上・繝偵Η繝ｼ繝ｪ繧ｹ繝・ぅ繝・け縺ｧ縺吶ゅ％縺ｮ逶ｮ逧・未謨ｰ縺ｫ蟇ｾ縺吶ｋ蛻・焚 LP 縺ｯ
-  `freq` 縺縺代〒鬆・ｺ丈ｻ倥￠繧九◆繧√‘xpert 繧ｵ繧､繧ｺ縺御ｸ榊插荳縺ｪ蝣ｴ蜷茨ｼ・--plan-in`・峨∝・蝪ｫ縺ｯ繧上★縺九↓
-  貅匁怙驕ｩ縺ｫ縺ｪ繧雁ｾ励∪縺吶・
-* **驕ｩ蜷医＆繧後◆ router bias 縺ｯ繝｢繝・Ν縺ｫ譬ｼ邏阪〒縺阪∪縺帙ｓ縲・* Mixtral 縺ｮ `mlp.gate.weight` 縺ｯ `[E,H]` 縺ｧ縲・
-  fmoe 縺ｯ隗｣譫千畑縺ｫ `(W, b)` 繧剃ｿ晄戟縺励∪縺吶′縲｜ias 繧呈嶌縺肴綾縺呎ｩ溯・縺ｯ譛ｪ螳溯｣・〒縺吶・
-* **`--plan` 縺ｪ縺励・ `pack` 縺ｯ蜈ｨ expert 縺ｫ 1 縺､縺ｮ繝薙ャ繝亥ｹ・ｒ菴ｿ縺・∪縺吶・* `--plan`
-  ・・allocate --plan-out` 縺ｾ縺溘・ `auto --plan-out`・峨ｒ謖・ｮ壹☆繧九→ expert 縺斐→縺ｮ蟷・′菴ｿ繧上ｌ縺ｾ縺吶′縲・
-  驥丞ｭ仙喧蝎ｨ縺ｯ萓晉┯縺ｨ縺励※繧｢繝輔ぅ繝ｳ int 縺ｮ縺ｿ縺ｧ縺吶Ｕrellis / TCQ / 繝悶Ο繝・け蠖｢蠑上・譛ｪ螳溯｣・〒縺吶・
-* **邱上ヱ繝ｩ繝｡繝ｼ繧ｿ謨ｰ縺ｯ豎ｺ縺励※螟峨ｏ繧翫∪縺帙ｓ縲・* 繝代Λ繝｡繝ｼ繧ｿ謨ｰ繧呈ｸ帙ｉ縺吝ｿ・ｦ√′縺ゅｋ縺ｪ繧峨√％縺ｮ繝・・繝ｫ縺ｯ
-  驕ｩ蛻・〒縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・
-* 謨ｰ蛟､縺ｮ蜴ｳ蟇・ｧ縺ｯ float32 縺ｨ BF16 縺ｫ縺､縺・※縲～--router-mode none`縲～k=E` 縺ｧ險ｼ譏弱＆繧後※縺・∪縺吶・
-  softmax 繝ｫ繝ｼ繝・ぅ繝ｳ繧ｰ縺ｧ縺ｯ縲｀oE 縺ｯ險ｭ險井ｸ願ｿ台ｼｼ逧・↓縺励°遲我ｾ｡縺ｫ縺ｪ繧翫∪縺帙ｓ縲・
+* **MLP の命名** — 9 つの規約を認識します（`archmap`）: llama/qwen/mistral/gemma、
+  up+down、phi3 融合、gpt2 Conv1D、falcon/bloom、mpt、bert、t5。それ以外（OPT の
+  `fc1/fc2`、独自融合、MoE ソース）は推測せず、見た名前を示して拒否します。
+  Falcon/BERT/T5 はどちらの行列の向きも受け付け（`nn.Linear` の `[I,H]` または Conv1D の `[H,I]`）、
+  解決された向きはレイヤごとに記録されるため、逆エクスポートが食い違うことはありません。
+* **`down_proj.bias`** は加算的に分割できません: `Σ_e (… + b_down) = E·b_down` だからです。元の名前で
+  1 回だけ保持され（警告が出ます）、MoE のフォワードパスは expert の和の後に**1 回**加える必要があり、
+  expert ごとに加えてはいけません。Mixtral 自体に MLP bias はないため、これはまれです。
+* **不均一なレイヤ** — すべてのレイヤが同じ `(I, H)` 形状を共有する必要があり、レイヤごとの
+  expert 数はサポートされません。
+* **`train` はレイヤローカルで、エンドツーエンドではありません。** キャッシュ済み入力上で MLP レイヤを
+  学習し、attention は実行しないため、勾配がレイヤ境界を越えることはなく、分散学習や
+  expert 並列学習、flash-attention、CPU 上の AMP もありません。`--full` はレイヤ間で 1 つの
+  オプティマイザを共有しますが、各レイヤは依然として自身の活性値で学習します。router モードは
+  バッチあたり 1 回の dense 相当フォワード（全 E expert、grad なし）を要し、実レイヤでの CPU
+  スループットは小さいです。トークナイザはベストエフォートで（学習セクション参照）、埋め込み
+  プロキシはキャッシュ済み活性値の代替ではありません。
+* **Stage 1 は学習ツールではありません。** Stage 1 には補助的なロードバランシング損失も
+  expert 並列シャーディングもありません。`importance`/`norm` は既存ユニットを並べ替えるだけで、
+  ランダム初期化された router を良くはしません。だからこそ `fit`、`squeeze`、`train` が存在します。
+* **`auto` は貪欲であり、厳密なグローバル最適解ではありません。** water-filling は残り予算に
+  収まらない最初のアップグレードで止まり（より安価で比率の低いアップグレードへの置き換えは
+  行いません）、歪みは相互作用を無視して expert ごとに測られます。レイヤ単位のコマンドは
+  依然として 1 レイヤずつ解析し、実際の hidden states を `.npy`/`.npz` として供給する必要があり、
+  合成フォールバックは重みの性質です。
+* **`auto` には本物の oracle 掃引が必要です。** 網羅的 `C(E,k)` は大きな `E` と中間的な `k` では
+  実行不能です。`--max-subsets` が適用され、実行不能な `k` は `--auto-k` のもとでスキップされ、
+  ガード外の固定 `--top-k` はカウントを示して失敗します。
+* **`place` はモデルであり、実測ではありません。** 一定の階層別帯域でトークンあたり `bytes_e` を
+  1 回読むと仮定し、レイテンシ、オーバーラップ、キャッシュ、attention/埋め込みのトラフィック、
+  PCIe の競合、*どの* k expert が同時に発火するかの同時生起モデリングを含みません（2 つのホットな
+  expert が同時に発火するトークンは期待値より高コストです）。貪欲法は厳密な最適解ではなく、
+  数値が意味を持つにはランタイムが出力されたテンソルごとの `bits`/`tier` を守る必要があります。
+  dense の残り（attention/embeddings）は計画対象外です。`--reserve-vram` を使ってください。
+  要求された `freq/bytes` 順序はヒューリスティックです。この目的関数に対する分数 LP は
+  `freq` だけで順序付けるため、expert サイズが不均一な場合（`--plan-in`）、充填はわずかに
+  準最適になり得ます。
+* **適合された router bias はモデルに格納できません。** Mixtral の `mlp.gate.weight` は `[E,H]` で、
+  fmoe は解析用に `(W, b)` を保持しますが、bias を書き戻す機能は未実装です。
+* **`--plan` なしの `pack` は全 expert に 1 つのビット幅を使います。** `--plan`
+  （`allocate --plan-out` または `auto --plan-out`）を指定すると expert ごとの幅が使われますが、
+  量子化器は依然としてアフィン int のみです。trellis / TCQ / ブロック形式は未実装です。
+* **総パラメータ数は決して変わりません。** パラメータ数を減らす必要があるなら、このツールは
+  適切ではありません。
+* 数値の厳密性は float32 と BF16 について、`--router-mode none`、`k=E` で証明されています。
+  softmax ルーティングでは、MoE は設計上近似的にしか等価になりません。
 
-* **MoE GGUF 縺ｯ llama 繝輔ぃ繝溘Μ縲＿wen2/Qwen3縲．eepSeek-LLM 蜷代￠縺ｫ蟄伜惠縺励∪縺吶・* 縺薙ｌ繧峨・
-  縺薙・繝薙Ν繝峨・ llama.cpp 縺悟ｮ溯｣・☆繧九げ繝ｩ繝輔〒縺吶・PT-2縲：alcon/Bloom縲｀PT縲。ERT縲ゝ5縲￣hi-3縲・
-  GPT-NeoX縲；emma 縺ｯ dense 蟆ら畑繧ｰ繝ｩ繝輔↑縺ｮ縺ｧ縲√◎繧後ｉ縺ｫ蟇ｾ縺励※ `--mode moe` 縺ｯ・医ヵ繧｡繝溘Μ縲∫炊逕ｱ縲・
-  繝槭ヨ繝ｪ繧ｯ繧ｹ縺ｨ縺ｨ繧ゅ↓・画拠蜷ｦ縺輔ｌ縲～--mode auto` 縺ｯ莉｣繧上ｊ縺ｫ collapsed 縺ｪ dense 繝｢繝・Ν繧・
-  繧ｨ繧ｯ繧ｹ繝昴・繝医＠縺ｾ縺吶ゅ◎縺ｮ繝輔ぃ繧､繝ｫ縺ｯ*蜈・・繝｢繝・Ν縺昴・繧ゅ・*縺ｧ縺吶′縲‥ense 繝｢繝・Ν縺ｧ縺吶・oE 讒矩縺ｯ
-  螟画鋤貂医∩繝・ぅ繝ｬ繧ｯ繝医Μ縺ｮ繝・ぅ繧ｹ繧ｯ荳翫↓縺ｮ縺ｿ蟄伜惠縺励√げ繝ｩ繝輔ｒ謖√◆縺ｪ縺・Λ繝ｳ繧ｿ繧､繝縺ｫ縺ｯ蟄伜惠縺励∪縺帙ｓ縲・
-* **Gemma 繧・Gemma MoE 縺ｨ縺励※蜀阪Λ繝吶Ν莉倥￠縺吶ｋ縺薙→縺ｯ縺ｧ縺阪∪縺帙ｓ縲・* `gemma3moe` 縺ｯ荳頑ｵ√↓蟄伜惠縺励∪縺帙ｓ
-  ・医し繝ｼ繝峨ヱ繝ｼ繝・ぅ縺ｮ tardellirs 繝代ャ繝√〒縺呻ｼ峨Ｍlama.cpp 縺ｮ `gemma4` 螟画鋤蝎ｨ縺ｫ縺ｯ expert 繝・Φ繧ｽ繝ｫ縺ｮ
-  繧ｹ繝ｭ繝・ヨ・・experts.down_proj` + `router.proj`・峨′縺ゅｊ縺ｾ縺吶′縲“emma4 縺ｯ迢ｬ閾ｪ縺ｮ `layer_types`縲・
-  KV 蜈ｱ譛峨√ヨ繝ｼ繧ｯ繝翫う繧ｶ縲√Ξ繧､繝､縺斐→縺ｮ蜈･蜉帛沂繧∬ｾｼ縺ｿ繧貞ｿ・ｦ√→縺吶ｋ縺溘ａ縲“emma3 縺ｮ dense
-  繝√ぉ繝・け繝昴う繝ｳ繝医・縺昴・縺ｾ縺ｾ縺ｧ縺ｯ菴ｿ縺医★縲∽ｻ｣繧上ｊ縺ｫ collapsed 縺ｨ縺励※繧ｨ繧ｯ繧ｹ繝昴・繝医＆繧後∪縺吶・
-* **DeepSeek-V2/V3 縺ｯ MoE 縺ｨ縺励※縺ｾ縺｣縺溘￥繧ｨ繧ｯ繧ｹ繝昴・繝医〒縺阪∪縺帙ｓ縲・* MLA attention
-  ・・q_a_proj`/`kv_a_proj_with_mqa` + 縺阪ａ邏ｰ縺九＞蜈ｱ譛・expert・峨↓縺ｯ Mixtral/Qwen 縺ｮ繧ｹ繝ｭ繝・ヨ縺後↑縺上・
-  dense 縺ｪ DeepSeek-LLM 繝√ぉ繝・け繝昴う繝ｳ繝医↓縺ｯ縺昴ｌ繧峨・繝・Φ繧ｽ繝ｫ縺・1 縺､繧ゅ↑縺・◆繧√‥ense 縺ｪ
-  DeepSeek-LLM 繝ｬ繧､繧｢繧ｦ繝茨ｼ・rch=llama・峨□縺代′諢丞袖繧呈戟縺｡縺ｾ縺吶・
-* **collapsed GGUF 縺ｯ螟画鋤縺ｧ縺阪∪縺吶′縲∝ｸｸ縺ｫ螳溯｡後〒縺阪ｋ繧上￠縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・* BERT 縺ｯ llama.cpp 縺ｫ
-  causal-LM 繝倥ャ繝峨′縺ｪ縺擾ｼ亥沂繧∬ｾｼ縺ｿ縺ｮ縺ｿ・峨ゝ5 縺ｯ繧ｨ繝ｳ繧ｳ繝ｼ繝繝代せ縺励°縺ｪ縺・ｼ医ョ繧ｳ繝ｼ繝/perplexity 縺ｪ縺暦ｼ・
-  縺溘ａ縲√％繧後ｉ 2 繝輔ぃ繝溘Μ縺ｮ繧ｨ繧ｯ繧ｹ繝昴・繝医・縲後ン繝ｫ繝峨→繝ｭ繝ｼ繝峨∪縺ｧ縲阪〒豁｢縺ｾ繧翫√◎縺ｮ縺薙→縺ｯ
-  繧ｱ繧､繝代ン繝ｪ繝・ぅ繝槭ヨ繝ｪ繧ｯ繧ｹ縺ｫ險倩ｼ峨＆繧後※縺・∪縺吶ゅヨ繝ｼ繧ｯ繝翫う繧ｶ縺悟粋謌・BPE 縺ｮ繝√ぉ繝・け繝昴う繝ｳ繝・
-  ・井ｸ驛ｨ縺ｮ `hf-internal-testing` 繝輔ぅ繧ｯ繧ｹ繝√Ε・峨・繧ｨ繧ｯ繧ｹ繝昴・繝亥燕縺ｫ螟画鋤蝎ｨ縺梧拠蜷ｦ縺励√お繝ｩ繝ｼ縺ｫ
-  繝医・繧ｯ繝翫う繧ｶ蜷阪′遉ｺ縺輔ｌ縺ｾ縺吶Ａpack` 縺ｮ繝代ャ繧ｯ貂医∩ `U8` 謌先棡迚ｩ繧・GGUF 縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・
-  `export-gguf` 繧剃ｽｿ縺｣縺ｦ縺上□縺輔＞縲・
-* **`norm` 繧ｰ繝ｫ繝ｼ繝怜喧縺ｯ險倬鹸縺ｪ縺励↓縺ｯ collapse 縺ｧ縺阪∪縺帙ｓ縲・* 鄂ｮ謠帙・蜈・・ gate/up 繝弱Ν繝縺ｫ萓晏ｭ倥＠縲・
-  蛻・牡縺後◎繧後ｒ遐ｴ螢翫＠縺ｾ縺吶Ａconvert` 縺ｯ迴ｾ蝨ｨ縺昴ｌ繧・`config.dense2moe.grouping_perm` 縺ｫ險倬鹸縺励∪縺吶・
-  蜿､縺・ヰ繝ｼ繧ｸ繝ｧ繝ｳ縺梧嶌縺・◆繝・ぅ繝ｬ繧ｯ繝医Μ縺ｧ縺ｯ `--source <dense checkpoint>` 繧呈ｸ｡縺励※豁｣遒ｺ縺ｫ蜀崎ｨ育ｮ励＆縺帙ｋ縺九・
-  蜀榊､画鋤縺励※縺上□縺輔＞縲・
-* **router 縺ｮ豁｣隕丞喧縺ｯ繝ｩ繝ｳ繧ｿ繧､繝縺ｫ萓晏ｭ倥＠縺ｾ縺吶・* `convert` 縺ｮ荳榊､画擅莉ｶ縺ｯ縲∝・ 1 router 縺ｧ縺ｮ
-  縲憩xpert 縺ｮ蜥・== dense FFN縲阪〒縺吶・F Mixtral縲」LLM縲〕lama.cpp 縺ｯ router 驥阪∩繧貞・豁｣隕丞喧縺吶ｋ縺溘ａ縲・
-  縺昴・蜥後・蟷ｳ蝮・↓縺ｪ繧翫∪縺吶Ａexport-gguf --expert-scale auto` 縺ｯ `w2` 繧・`E` 蛟阪＠縺ｦ陬懷─縺励∪縺吶・
-  k < E 縺ｮ繝｢繝・Ν繧偵％縺ｮ譁ｹ豕輔〒蜴ｳ蟇・↓縺吶ｋ縺薙→縺ｯ縺ｧ縺阪∪縺帙ｓ縲よ悽蠖薙↓蛻･縺ｮ繝阪ャ繝医Ρ繝ｼ繧ｯ縺ｪ縺ｮ縺ｧ縲・
-  蜃ｺ闕ｷ蜑阪↓ perplexity 繧堤｢ｺ隱阪＠縺ｦ縺上□縺輔＞縲・
-
-## 繝ｩ繧､繧ｻ繝ｳ繧ｹ
-
-MIT - [LICENSE](LICENSE) 繧貞盾辣ｧ縺励※縺上□縺輔＞縲・opyright (c) 2026 SenkanDaisuki.
-
-繧ｵ繝ｼ繝峨ヱ繝ｼ繝・ぅ: GGUF 繧ｨ繧ｯ繧ｹ繝昴・繝育ｵ瑚ｷｯ縺ｯ llama.cpp 閾ｪ霄ｫ縺ｮ `convert_hf_to_gguf.py`
-・・IT・峨ｒ繝吶Φ繝繝ｪ繝ｳ繧ｰ縺帙★縺ｫ鬧・虚縺吶ｋ縺溘ａ縲∽ｸ頑ｵ√さ繝ｼ繝峨・縺薙・繝・Μ繝ｼ縺ｫ繧ｳ繝斐・縺輔ｌ縺ｦ縺・∪縺帙ｓ縲・
-`tcq.py` / `quant.py` 縺ｮ trellis・・CQ・蛾㍼蟄仙喧蝎ｨ縺ｨ繧｢繝輔ぅ繝ｳ驥丞ｭ仙喧蝎ｨ縺ｯ縺薙％縺ｧ螳溯｣・＆繧後※縺・∪縺吶・
-縺昴・險ｭ險医・ QTIP・・seng et al., 2024・峨→ Gyro/QTIP 邉ｻ繝輔か繝ｼ繝槭ャ繝医↓蠕薙▲縺ｦ縺・∪縺吶・
-繝輔か繝ｼ繝槭ャ繝亥錐縺ｯ隱ｬ譏守噪縺ｫ菴ｿ繧上ｌ縺ｦ縺翫ｊ縲∽ｺ呈鋤諤ｧ縺ｮ荳ｻ蠑ｵ縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・
+* **MoE GGUF は llama ファミリ、Qwen2/Qwen3、DeepSeek-LLM 向けに存在します。** これらは
+  このビルドの llama.cpp が実装するグラフです。GPT-2、Falcon/Bloom、MPT、BERT、T5、Phi-3、
+  GPT-NeoX、Gemma は dense 専用グラフなので、それらに対して `--mode moe` は（ファミリ、理由、
+  マトリクスとともに）拒否され、`--mode auto` は代わりに collapsed な dense モデルを
+  エクスポートします。そのファイルは*元のモデルそのもの*ですが、dense モデルです。MoE 構造は
+  変換済みディレクトリのディスク上にのみ存在し、グラフを持たないランタイムには存在しません。
+* **Gemma を Gemma MoE として再ラベル付けすることはできません。** `gemma3moe` は上流に存在しません
+  （サードパーティの tardellirs パッチです）。llama.cpp の `gemma4` 変換器には expert テンソルの
+  スロット（`experts.down_proj` + `router.proj`）がありますが、gemma4 は独自の `layer_types`、
+  KV 共有、トークナイザ、レイヤごとの入力埋め込みを必要とするため、gemma3 の dense
+  チェックポイントはそのままでは使えず、代わりに collapsed としてエクスポートされます。
+* **DeepSeek-V2/V3 は MoE としてまったくエクスポートできません。** MLA attention
+  （`q_a_proj`/`kv_a_proj_with_mqa` + きめ細かい共有 expert）には Mixtral/Qwen のスロットがなく、
+  dense な DeepSeek-LLM チェックポイントにはそれらのテンソルが 1 つもないため、dense な
+  DeepSeek-LLM レイアウト（arch=llama）だけが意味を持ちます。
+* **collapsed GGUF は変換できますが、常に実行できるわけではありません。** BERT は llama.cpp に
+  causal-LM ヘッドがなく（埋め込みのみ）、T5 はエンコーダパスしかない（デコーダ/perplexity なし）
+  ため、これら 2 ファミリのエクスポートは「ビルドとロードまで」で止まり、そのことは
+  ケイパビリティマトリクスに記載されています。トークナイザが合成 BPE のチェックポイント
+  （一部の `hf-internal-testing` フィクスチャ）はエクスポート前に変換器が拒否し、エラーに
+  トークナイザ名が示されます。`pack` のパック済み `U8` 成果物も GGUF ではありません。
+  `export-gguf` を使ってください。
+* **`norm` グループ化は記録なしには collapse できません。** 置換は元の gate/up ノルムに依存し、
+  分割がそれを破壊します。`convert` は現在それを `config.dense2moe.grouping_perm` に記録します。
+  古いバージョンが書いたディレクトリでは `--source <dense checkpoint>` を渡して正確に再計算させるか、
+  再変換してください。
+* **router の正規化はランタイムに依存します。** `convert` の不変条件は、全 1 router での
+  「expert の和 == dense FFN」です。HF Mixtral、vLLM、llama.cpp は router 重みを再正規化するため、
+  その和は平均になります。`export-gguf --expert-scale auto` は `w2` を `E` 倍して補償します。
+  k < E のモデルをこの方法で厳密にすることはできません。本当に別のネットワークなので、
+  出荷前に perplexity を確認してください。
 
 ## 実行時の注意（llama.cpp）
 
-- **生成が空になる場合**: チャットテンプレートがあると自動で会話モードに入り、空の応答を返すことがある。-no-cnv を付けると素の続き生成になる。
-- **厳密一致には k=E と --expert-scale auto が要る**: llama.cpp はルーターを合計1に正規化するため、そのままでは「和」が「平均」になる。convert --exact で holds=true にし、export 時に w2 を E 倍する。
-- **K-quant（Q2_K 等）はエキスパート幅が256の倍数であること**: intermediate_size / E が 256 で割り切れないと q4_0 までしか使えない。
+- **生成が空になる場合**: チャットテンプレートが自動で使われ会話モードに入り、空の応答を返すことがあります。
+  `-no-cnv` を付けると素の続き生成になります。
+- **厳密一致には k=E と `--expert-scale auto` が必要**: llama.cpp は router を合計 1 に再正規化するため、
+  そのままでは「和」が「平均」になります。`convert --exact` で holds=true にし、export 時に w2 を E 倍してください。
+- **K-quant（Q2_K 等）は expert 幅が 256 の倍数であること**: `intermediate_size / E` が 256 で割り切れない場合、
+  q4_0 までしか使えません。
 
-実測（Mistral-Small-24B, 40層, E=8）: dense PPL 12.4461 → MoE(q8) 12.4530（+0.06%）→ Q2_K 12.6831（+1.9%）、8.73GB・-ngl 32 で 5.5 tok/s。
+実測（Mistral-Small-24B, 40層, E=8）: dense PPL 12.4461 → MoE(q8) 12.4530（+0.06%）→ Q2_K 12.6831（+1.9%）、
+8.73GB・`-ngl 32` で 5.5 tok/s。
+
+## sparse k<E 蒸留とルーティング監査（2026-12 追加）
+
+`convert` の厳密性は k=E が前提です。**k<E の「本物の sparse MoE」**を作るため、router と expert を
+学習するコマンド群を追加しました。
+
+| モード | コマンド | 変わるもの |
+| --- | --- | --- |
+| 厳密分割 | `convert -E E -k E --exact` | 何も変わらない（k=E、全 expert 使用） |
+| fold | `fold` | ファイルサイズ・メモリ（E→K、学習なし） |
+| **sparse 蒸留** | `distill-sparse` | **トークンあたりの active 計算**（k<E） |
+
+```powershell
+# 1) E=8 に厳密分割
+python -m dense2moe convert --src <dense_hf> --out moe8 -E 8 -k 8 --exact --verify-inline
+
+# 2) sparse 蒸留（teacher は元の dense モデル、変換済み MoE、より大きい同系モデルでも可）
+python -m dense2moe distill-sparse --teacher <dense_hf> --student moe8 --k 7 `
+  --tokens tokens.npy --steps 10000 --lr 2.5e-4 --kd-weight 1.0 --ce-weight 0.5 `
+  --out run-k7
+
+# 3) HF Mixtral 形式に書き戻して GGUF へ
+python -m dense2moe materialize-sparse --base moe8 --npz run-k7/experts_final.npz --out hf --k 7
+python -m dense2moe export-mixtral --dir hf --out mixtral --expert-scale 7
+```
+
+- teacher の選び方（元の dense / 大きい同系モデル / 変換済み MoE、`--teacher-device cpu` など）は
+  [SPARSE_MOE.md](SPARSE_MOE.md) を参照してください。
+- 実測例・限界・再現コマンドも [SPARSE_MOE.md](SPARSE_MOE.md) にまとめています
+  （llm-jp-3-440m 日本語: k=7 で wiki PPL +23%、q4_0 284MB で +1.9%、q4_0 の生成速度は f16 の 2.1 倍）。
+- **注意**: 蒸留された router は「層ごとに固定の expert 集合」に収束することがあります（実質 fold）。
+  本物の sparse routing かどうかは、選択集合の変化率・router 重みの一様性・expert 使用率で監査してください
+  （SPARSE_MOE.md の「ルーティング監査」節）。今回の 440m k=7 では 16 層中 9 層が固定集合でした。
+- E は `intermediate_size` の約数のみ指定できます（例: 3584 → 2, 4, 7, 8, 14, 16, 28, 32, 56, 64）。
+  expert 幅が 256 の倍数なら K-quant、32 の倍数なら q4_0/q8_0 が使えます（3584 では E=14 が K-quant 可）。
+
+## ライセンス
+
+MIT - [LICENSE](LICENSE) を参照してください。Copyright (c) 2026 SenkanDaisuki.
+
+サードパーティ: GGUF エクスポート経路は llama.cpp 自身の `convert_hf_to_gguf.py`
+（MIT）をベンダリングせずに駆動するため、上流コードはこのツリーにコピーされていません。
+`tcq.py` / `quant.py` の trellis（TCQ）量子化器とアフィン量子化器はここで実装されています。
+その設計は QTIP（Tseng et al., 2024）と Gyro/QTIP 系フォーマットに従っています。
+フォーマット名は説明的に使われており、互換性の主張ではありません。

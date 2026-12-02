@@ -393,7 +393,6 @@ def prepare_layers(src_dir, layers, *, hidden_dir=None, top_k=None,
         k = max(1, min(int(bundle.E), k))
         ref = oracle_mod.oracle_assign(bundle, h, k, max_subsets=max_subsets)
         prep = {
-            "bundle": bundle,
             "h": h,
             "synthetic": bool(synthetic),
             "k": k,
@@ -405,8 +404,23 @@ def prepare_layers(src_dir, layers, *, hidden_dir=None, top_k=None,
                 bundle, h, bits_options=bits_options, group_size=group_size,
                 mode=mode)
             prep.update({"D": D, "S": S, "D_opts": tuple(int(b) for b in opts)})
+        # Keep only the identity of the layer: holding every layer's expert
+        # weights would need the whole model resident (and float64 copies on
+        # top), which exhausts memory on 20B+ checkpoints.
+        prep["bundle"] = _LayerRef(int(bundle.layer), int(bundle.E))
+        del bundle
         out.append(prep)
     return out
+
+
+class _LayerRef:
+    """Lightweight stand-in for a loaded layer bundle (layer index + E)."""
+
+    __slots__ = ("layer", "E")
+
+    def __init__(self, layer: int, E: int):
+        self.layer = layer
+        self.E = E
 
 
 def _uniform_bits_map(preps, plan_table, default_bits) -> dict:

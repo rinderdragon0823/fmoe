@@ -1,6 +1,6 @@
 """CLI: python -m dense2moe {estimate,plan,convert,verify,inspect}
 
-Stage 2 (強制MoE変換器 / fmoe):
+Stage 2 (蠑ｷ蛻ｶMoE螟画鋤蝎ｨ / fmoe):
     python -m dense2moe {oracle,fit,squeeze,allocate,pack,dequant-check,prove}
 
 GGUF export (llama.cpp):
@@ -25,6 +25,8 @@ from . import gguf_export, hf_native, mixtral_hf, verify_gguf
 from . import oracle as oracle_mod
 from . import pack as pack_mod
 from . import place as place_mod
+from . import fold as fold_mod
+from . import patch_apply as patch_apply_mod
 from . import router_fit, squeeze as squeeze_mod
 from .config import ModelConfig
 from .plan import Plan
@@ -203,7 +205,7 @@ def cmd_inspect(args) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# stage 2: 強制MoE変換器 / fmoe
+# stage 2: 蠑ｷ蛻ｶMoE螟画鋤蝎ｨ / fmoe
 # --------------------------------------------------------------------------- #
 
 def _add_data_args(sp) -> None:
@@ -398,6 +400,103 @@ def cmd_auto(args) -> int:
         print(json.dumps(res, indent=2))
     if res.get("pack") is not None:
         return 0 if res["pack"]["check"]["ok"] else 1
+    return 0
+
+
+def cmd_apply_patch(args) -> int:
+    try:
+        res = patch_apply_mod.apply_patches(args.dir, args.patch_dir)
+    except (FileNotFoundError, ValueError) as e:
+        raise SystemExit(f"error: {e}")
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        print(patch_apply_mod.format_report(res))
+    return 0
+
+
+def cmd_fold(args) -> int:
+    try:
+        res = fold_mod.fold_dir(
+            args.dir, args.out, keep=args.keep, hidden_dir=args.hidden_dir,
+            grouping=args.grouping, mode=args.mode, tokens=args.tokens, seed=args.seed,
+            allow_synthetic=args.allow_synthetic, ridge=args.ridge,
+            shard_size_mb=args.shard_size_mb, force=args.force, scale=args.scale,
+            method=args.method, max_fit=args.max_fit, max_guard=args.max_guard,
+            max_eval=args.max_eval)
+    except FileExistsError as e:
+        raise SystemExit(f"error: {e}")
+    except (ValueError, KeyError) as e:
+        raise SystemExit(f"error: {e}")
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        print(fold_mod.format_report(res))
+    return 0
+
+
+def cmd_distill(args) -> int:
+    try:
+        from . import distill as distill_mod
+
+        res = distill_mod.distill(
+            args.teacher, args.student, args.out, corpora=args.tokens,
+            eval_corpus=args.eval_corpus, resume=args.resume,
+            steps=args.steps, ctx=args.ctx, batch=args.batch, accum=args.accum,
+            lr=args.lr, warmup=args.warmup, kd_weight=args.kd_weight,
+            temp=args.temp, eval_every=args.eval_every, save_every=args.save_every,
+            val_windows=args.val_windows, device=args.device)
+    except (ValueError, FileNotFoundError, ImportError) as e:
+        raise SystemExit(f"error: {e}")
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        print(f"distilled {res['steps']} steps in {res['seconds']/60:.1f} min "
+              f"-> {res['out_dir']}")
+    return 0
+
+
+def cmd_distill_sparse(args) -> int:
+    try:
+        from . import distill_moe as dm
+
+        res = dm.distill_sparse(
+            args.teacher, args.student, args.out, k=args.k, corpora=args.tokens,
+            eval_corpus=args.eval_corpus, resume=args.resume, steps=args.steps,
+            ctx=args.ctx, batch=args.batch, accum=args.accum, lr=args.lr,
+            warmup=args.warmup, kd_weight=args.kd_weight, temp=args.temp,
+            lb_weight=args.lb_weight, z_weight=args.z_weight,
+            ce_weight=args.ce_weight,
+            soft_balance_weight=args.soft_balance_weight,
+            explore_prob=args.explore_prob, loss_chunk=args.loss_chunk,
+            router_std=args.router_std, train_attention=args.train_attention,
+            k_start=args.k_start,
+            k_switch_frac=args.k_switch_frac, eval_every=args.eval_every,
+            save_every=args.save_every, val_windows=args.val_windows,
+            device=args.device, teacher_device=args.teacher_device,
+            teacher_dtype=args.teacher_dtype)
+    except (ValueError, FileNotFoundError, ImportError) as e:
+        raise SystemExit(f"error: {e}")
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        print(f"sparse-distilled {res['steps']} steps in {res['seconds']/60:.1f} min "
+              f"-> {res['out_dir']}")
+    return 0
+
+
+def cmd_materialize_sparse(args) -> int:
+    try:
+        from . import distill_moe as dm
+
+        res = dm.write_sparse_dir(args.base, args.npz, args.out, k=args.k)
+    except (ValueError, FileNotFoundError) as e:
+        raise SystemExit(f"error: {e}")
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        print(f"wrote {res['applied']} tensor(s) ({res['n_layers']} layers, k={res['k']})"
+              f" -> {res['out_dir']}")
     return 0
 
 
@@ -649,7 +748,7 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--src", required=True)
     i.set_defaults(func=cmd_inspect)
 
-    # ---- stage 2: 強制MoE変換器 / fmoe ----------------------------------
+    # ---- stage 2: 蠑ｷ蛻ｶMoE螟画鋤蝎ｨ / fmoe ----------------------------------
     o = sub.add_parser("oracle", help="exhaustive best-k expert subset per token")
     o.add_argument("--dir", required=True, help="converted MoE directory")
     _add_data_args(o)
@@ -827,6 +926,150 @@ def build_parser() -> argparse.ArgumentParser:
     plc.add_argument("--json", action="store_true")
     plc.set_defaults(func=cmd_place)
 
+    fld = sub.add_parser(
+        "fold",
+        help="fold E experts into K (activation-aware, no retraining)")
+    fld.add_argument("--dir", required=True, help="converted MoE directory")
+    fld.add_argument("--out", required=True,
+                    help="output directory with K folded experts per layer")
+    fld.add_argument("--keep", type=int, required=True,
+                    help="experts to keep per layer (K)")
+    fld.add_argument("--hidden-dir", default=None,
+                    help="directory with per-layer layerN.npy / layerN.npz [N, H]")
+    fld.add_argument("--grouping", choices=list(fold_mod.GROUPINGS),
+                    default="similarity",
+                    help="how to group experts before folding (default similarity)")
+    fld.add_argument("--mode", choices=list(fold_mod.MODES), default="linear",
+                    help="linear = fit y_j from the kept activation (default); "
+                         "diag = per-unit scale on a_j")
+    fld.add_argument("--method", choices=list(fold_mod.METHODS), default="anchor",
+                    help="anchor = one anchor per group (default); distributed = "
+                         "all kept experts jointly absorb the dropped ones, kept "
+                         "subset picked by exhaustive C(E,K) guard search")
+    fld.add_argument("--max-fit", type=int, default=4096,
+                    help="cap the fit rows used by --method distributed (default 4096)")
+    fld.add_argument("--max-guard", type=int, default=2048,
+                    help="cap the guard rows used by --method distributed")
+    fld.add_argument("--max-eval", type=int, default=2048,
+                    help="cap the held-out eval rows used by --method distributed")
+    fld.add_argument("--tokens", type=int, default=256,
+                    help="synthetic tokens per layer when hidden states are missing")
+    fld.add_argument("--seed", type=int, default=0)
+    fld.add_argument("--allow-synthetic", action="store_true",
+                    help="fall back to seeded normal samples when layerN.* is missing")
+    fld.add_argument("--ridge", type=float, default=1e-3,
+                    help="ridge term for the per-unit fold (default 1e-3)")
+    fld.add_argument("--scale", action="store_true",
+                    help="bake w2*K into the output (needed only when the dir "
+                         "feeds llama.cpp directly; leave off for training and "
+                         "use `export-mixtral --expert-scale K` instead)")
+    fld.add_argument("--shard-size-mb", type=float, default=1024.0)
+    fld.add_argument("--force", action="store_true",
+                    help="allow writing into a non-empty --out")
+    fld.add_argument("--json", action="store_true")
+    fld.set_defaults(func=cmd_fold)
+
+    dst = sub.add_parser(
+        "distill",
+        help="distil a dense teacher into a folded k<K student (batched, KD)")
+    dst.add_argument("--teacher", required=True,
+                     help="dense/k=E teacher dir (hidden states and logits source)")
+    dst.add_argument("--student", required=True,
+                     help="folded k<K student dir (initialisation; experts are trained)")
+    dst.add_argument("--out", required=True,
+                     help="output dir for experts_stepN.npz checkpoints and logs")
+    dst.add_argument("--tokens", required=True,
+                     help="training token ids: 'a.npy|0.6,b.npy|0.4' (.npy of token ids)")
+    dst.add_argument("--eval-corpus", default=None,
+                     help="text file for a reference PPL in the llama-perplexity layout")
+    dst.add_argument("--resume", default=None, help="npz checkpoint to resume from")
+    dst.add_argument("--steps", type=int, default=1000)
+    dst.add_argument("--ctx", type=int, default=256)
+    dst.add_argument("--batch", type=int, default=4)
+    dst.add_argument("--accum", type=int, default=1)
+    dst.add_argument("--lr", type=float, default=5e-4)
+    dst.add_argument("--warmup", type=int, default=500)
+    dst.add_argument("--kd-weight", type=float, default=0.5)
+    dst.add_argument("--temp", type=float, default=2.0)
+    dst.add_argument("--eval-every", type=int, default=1000)
+    dst.add_argument("--save-every", type=int, default=2000)
+    dst.add_argument("--val-windows", type=int, default=64)
+    dst.add_argument("--device", default="cuda")
+    dst.add_argument("--json", action="store_true")
+    dst.set_defaults(func=cmd_distill)
+
+    sp = sub.add_parser(
+        "distill-sparse",
+        help="train a genuine sparse k<E router + experts against the dense teacher")
+    sp.add_argument("--teacher", required=True,
+                    help="teacher dir: the ORIGINAL dense HF checkpoint (any "
+                         "supported size sharing the student tokenizer), or a "
+                         "converted E-expert dir (summed over all experts)")
+    sp.add_argument("--student", required=True,
+                    help="converted E-expert dir (experts initialise the student)")
+    sp.add_argument("--teacher-device", default=None,
+                    help="device for the teacher, e.g. cpu when a larger teacher "
+                         "does not fit next to the student (default: --device)")
+    sp.add_argument("--teacher-dtype", default="bfloat16",
+                    choices=["bfloat16", "float16", "float32"],
+                    help="teacher weight dtype (default: bfloat16)")
+    sp.add_argument("--out", required=True, help="output dir for npz checkpoints")
+    sp.add_argument("--k", type=int, required=True, help="experts used per token (k<E)")
+    sp.add_argument("--tokens", required=True,
+                    help="training token ids: 'a.npy|0.5,b.npy|0.5'")
+    sp.add_argument("--eval-corpus", default=None)
+    sp.add_argument("--resume", default=None)
+    sp.add_argument("--steps", type=int, default=2000)
+    sp.add_argument("--ctx", type=int, default=256)
+    sp.add_argument("--batch", type=int, default=4)
+    sp.add_argument("--accum", type=int, default=1)
+    sp.add_argument("--lr", type=float, default=7e-4)
+    sp.add_argument("--warmup", type=int, default=300)
+    sp.add_argument("--kd-weight", type=float, default=0.5)
+    sp.add_argument("--temp", type=float, default=2.0)
+    sp.add_argument("--lb-weight", type=float, default=0.01)
+    sp.add_argument("--z-weight", type=float, default=1e-4)
+    sp.add_argument("--ce-weight", type=float, default=1.0,
+                    help="weight of the next-token CE term (default 1.0)")
+    sp.add_argument("--soft-balance-weight", type=float, default=0.0,
+                    help="weight of the router soft-balance penalty")
+    sp.add_argument("--explore-prob", type=float, default=0.0,
+                    help="randomly swap the last routed expert during training "
+                         "on this fraction of tokens (exploration)")
+    sp.add_argument("--loss-chunk", type=int, default=32,
+                    help="vocab chunk size for CE/KD loss (lower = less VRAM)")
+    sp.add_argument("--router-std", type=float, default=0.02)
+    sp.add_argument("--train-attention", action="store_true",
+                    help="unfreeze attention + norms as well (more capacity, slower)")
+    sp.add_argument("--k-start", type=int, default=None,
+                    help="k used during the warmup phase (curriculum), e.g. 7")
+    sp.add_argument("--k-switch-frac", type=float, default=0.35)
+    sp.add_argument("--eval-every", type=int, default=500)
+    sp.add_argument("--save-every", type=int, default=1000)
+    sp.add_argument("--val-windows", type=int, default=48)
+    sp.add_argument("--device", default="cuda")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_distill_sparse)
+
+    ms = sub.add_parser(
+        "materialize-sparse",
+        help="write a trained sparse checkpoint back into an HF Mixtral dir")
+    ms.add_argument("--base", required=True, help="base converted E-expert dir")
+    ms.add_argument("--npz", required=True, help="experts_stepN.npz from distill-sparse")
+    ms.add_argument("--out", required=True, help="output HF dir with trained weights")
+    ms.add_argument("--k", type=int, required=True)
+    ms.add_argument("--json", action="store_true")
+    ms.set_defaults(func=cmd_materialize_sparse)
+
+    ap = sub.add_parser(
+        "apply-train-patch",
+        help="merge fmoe_trained.layer*.safetensors back into a checkpoint dir")
+    ap.add_argument("--dir", required=True, help="checkpoint dir to rewrite in place")
+    ap.add_argument("--patch-dir", required=True,
+                    help="directory written by `dense2moe.train --export-dir`")
+    ap.add_argument("--json", action="store_true")
+    ap.set_defaults(func=cmd_apply_patch)
+
     mx = sub.add_parser(
         "export-mixtral",
         help="rewrite a converted dir into the HF-Mixtral layout (llama.cpp-ready)")
@@ -957,3 +1200,8 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+
+
+

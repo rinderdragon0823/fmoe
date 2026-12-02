@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
+import tempfile
 from pathlib import Path
 
 import torch
@@ -137,7 +139,8 @@ def build(out: Path, layout: str, layout_prefix: str, shexp: int) -> None:
     if stale.exists():
         stale.unlink()
 
-    src = Path(r"C:\Users\rinde\AppData\Local\Temp\qwen27b-moe")
+    src = Path(os.environ.get(
+        "QWEN27B_MOE_SRC", Path(tempfile.gettempdir()) / "qwen27b-moe"))
     for name in ("tokenizer.json", "tokenizer_config.json", "vocab.json", "merges.txt"):
         if (src / name).exists():
             shutil.copy2(src / name, out / name)

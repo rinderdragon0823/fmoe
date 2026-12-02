@@ -24,3 +24,8 @@ media/
 
 # local working notes, not part of the public repo
 docs/
+
+# scratch dev drivers used while developing (not part of the public tool)
+scripts/_tmp_*.py
+scripts/dev_*.py
+

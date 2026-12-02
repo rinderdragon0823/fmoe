@@ -588,7 +588,8 @@ def identity_max_abs(model, h_np, y_ref_np, *, k=None) -> float:
     """
     t = _require_torch()
     k = (model.k if k is None else int(k))
-    h = t.as_tensor(np.asarray(h_np, dtype=np.float64))
+    dev = next(model.parameters()).device
+    h = t.as_tensor(np.asarray(h_np, dtype=np.float64), device=dev)
     ref = np.asarray(y_ref_np, dtype=np.float64)
     was = next(model.parameters()).dtype
     model.double()
@@ -848,6 +849,22 @@ def load_model_from_checkpoint(ckpt: dict, layer: int, *, dtype=None):
 # --------------------------------------------------------------------------- #
 # the training loop
 # --------------------------------------------------------------------------- #
+
+def _load_bundle(src, layer: int, teacher_dir=None):
+    """Load one layer; optionally take the regression target from a teacher dir.
+
+    After ``fmoe fold`` the layer's own experts only approximate the dense FFN,
+    so ``bundle.dense`` (the sum of those experts) is the wrong target.  Passing
+    the pre-fold directory as ``--teacher-dir`` keeps the true dense FFN as the
+    distillation target while the student keeps its K folded experts.
+    """
+    bundle = oracle.load_layer(src, layer)
+    if teacher_dir:
+        teacher = oracle.load_layer(teacher_dir, layer)
+        bundle.dense = teacher.dense
+        del teacher
+    return bundle
+
 
 def _prepare_targets(bundle, h_np, *, chunk=4096) -> "torch.Tensor":
     t = _require_torch()
@@ -1460,6 +1477,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     d = p.add_argument_group("data")
     d.add_argument("--hidden-dir", help="dir with layerN.npy|.npz (recommended)")
+    d.add_argument("--teacher-dir", default=None,
+                   help="pre-fold converted dir whose dense FFN is the target; "
+                        "use this after `fmoe fold` so the student distils the "
+                        "original dense layer, not the folded approximation")
     d.add_argument("--hidden", help="single .npy/.npz of [N,H] activations")
     d.add_argument("--tokens", help=".npy of token ids (pre-tokenized)")
     d.add_argument("--text-corpus", help=".txt to tokenize with tokenizer.json")
@@ -1597,7 +1618,7 @@ def main(argv=None) -> int:
         if a.full:
             bundles, hidden = {}, {}
             for layer in layer_ids:
-                bundle = oracle.load_layer(src, layer)
+                bundle = _load_bundle(src, layer, a.teacher_dir)
                 h, src_desc = resolve_hidden(a, layer, bundle.H)
                 setattr(bundle, "_data_source", src_desc)
                 bundles[layer] = bundle
@@ -1624,7 +1645,7 @@ def main(argv=None) -> int:
 
         results = []
         for layer in layer_ids:
-            bundle = oracle.load_layer(src, layer)
+            bundle = _load_bundle(src, layer, a.teacher_dir)
             h, src_desc = resolve_hidden(a, layer, bundle.H)
             setattr(bundle, "_data_source", src_desc)
             k = cfg.k if cfg.k is not None else bundle.k
