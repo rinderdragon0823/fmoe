@@ -5,7 +5,8 @@ Python パッケージ名は dense2moe で、プロジェクト名は fmoe で�
 **dense** な HuggingFace transformer チェックポイントを **Mixtral 形式の Mixture-of-Experts**
 チェックポイントに変換します。総パラメータ数は同じまま、トークンごとに `E` 個中 `k` 個の expert だけが有効になります。
 
-変換系のコマンドは純粋な Python + numpy で動きます。torch も transformers も使わず、ネットワークアクセスもありません。
+変換系のコマンドは純粋な Python + numpy で動きます（torch も transformers も不要）。
+ネットワークアクセスは **GGUF エクスポート**（llama.cpp の変換器／バイナリを GitHub から取得する場合）だけです。
 シャーディングされた safetensors はテンソル単位でストリーミングするため、100 GB のチェックポイントも限られたメモリで変換できます。
 (sparse 蒸留 `distill-sparse`・`fold`・`forward` などの学習/評価系のコマンドと、任意の学習ループ `train.py` は torch が必要です。)
 
@@ -751,7 +752,8 @@ python -m unittest discover -s tests -v
 
 テストは stage 1 / stage 2 / auto / place / train / gguf / archmap / bases / export modes /
 量子化 plan / run plan に加え、sparse-MoE 系（forward / fold / distill）をカバーします。
-チェックポイントなしで約 40 秒、実チェックポイントのエンドツーエンド実行を含めると約 4 分です。カバー範囲: テンソルの
+この環境（CPU・モデル固定なし）では `pytest -q` が **303 passed / 20 skipped・約 20 秒**です（2026-12-03 実測）。
+実チェックポイントのエンドツーエンドはモデル fixture がある環境でのみ実行され、無い場合は skip されます。カバー範囲: テンソルの
 名前/形状/パラメータ保存、gate ありと up/down のみの MLP に対する厳密な expert 和の再構成、
 contiguous/norm/random グループ化、BF16 の保存、MLP bias、有効な index を持つ
 マルチシャード入力とマルチシャード出力、上書きの拒否、`I` の不均等分割の拒否、
@@ -932,6 +934,8 @@ python -m dense2moe export-mixtral --dir hf --out mixtral --expert-scale 7
 
 - teacher の選び方（元の dense / 大きい同系モデル / 変換済み MoE、`--teacher-device cpu` など）は
   [SPARSE_MOE.md](SPARSE_MOE.md) を参照してください。
+- `materialize-sparse` は既存の `--out` ディレクトリを拒否します（上書きは `--force`）。
+  誤ったパス指定で既存ディレクトリを消さないためのガードです。
 - 実測例・限界・再現コマンドも [SPARSE_MOE.md](SPARSE_MOE.md) にまとめています
   （llm-jp-3-440m 日本語: k=7/8 で wiki PPL +23%、q4_0 284MB で +1.9%、q4_0 の生成速度は f16 の 2.1 倍）。
 - **注意**: 蒸留された router は「層ごとに固定の expert 集合」に収束することがあります（実質 fold）。
@@ -939,6 +943,45 @@ python -m dense2moe export-mixtral --dir hf --out mixtral --expert-scale 7
   （SPARSE_MOE.md の「ルーティング監査」節）。今回の 440m k=7/8 では 16 層中 9 層が固定集合でした。
 - E は `intermediate_size` の約数のみ指定できます（例: 3584 → 2, 4, 7, 8, 14, 16, 28, 32, 56, 64）。
   expert 幅が 256 の倍数なら K-quant、32 の倍数なら q4_0/q8_0 が使えます（3584 では E=14 が K-quant 可）。
+
+## セキュリティ・ライセンス・データの扱い
+
+**外部送信・テレメトリ**: ありません。利用状況・ファイル内容・パスなどを外部に送信しません。
+
+**ネットワークアクセス**: `export-gguf` のみ、llama.cpp の取得に GitHub を使います
+（`api.github.com` のリリース情報、Release の CPU バイナリ、または `github.com/ggml-org/llama.cpp` の
+sparse clone）。オフライン時は `DENSE2MOE_GGUF_NO_NET=1`、既存の llama.cpp を使う場合は
+`DENSE2MOE_GGUF_SRC` / `DENSE2MOE_LLAMACPP` を指定してください。
+ダウンロード物のハッシュ検証は行いません（ビルド番号 12777 を固定し、相違は警告します）。
+信頼できるネットワーク／公式リリースを使うか、自前の llama.cpp チェックアウトを指定してください。
+
+**実行する外部コマンド**: llama.cpp のバイナリ／`convert_hf_to_gguf.py`、`place` のハードウェア検出
+（`nvidia-smi`）など。いずれも引数リストで起動し、シェル経由ではありません。
+学習・評価系（`distill*`, `train*`）は torch を使います。
+
+**破壊的な操作**:
+- `materialize-sparse` は既存の `--out` を拒否します（`--force` で上書き）。
+- `convert --consume-source` は変換後に**元の shard を削除**します（明示オプトイン。事前にバックアップ）。
+- `export-native-moe` も既存の非空 `--out` は `--force` なしでは拒否します。
+
+**依存関係とライセンス**: numpy (BSD-3)、torch (BSD-3, CPU wheel)、gguf / llama.cpp (MIT)、
+sentencepiece (Apache-2.0)、safetensors (Apache-2.0)、transformers / tokenizers (Apache-2.0)、
+pytest (MIT)。GPL/AGPL の依存はありません。llama.cpp は同梱せず外部プロセスとして駆動します。
+`gguf_export.py` は llama.cpp の converter を実行するだけで、上流コードをこのツリーにコピーしていません。
+`tcq.py` / `quant.py` は QTIP/Gyro 系フォーマットの**設計を参考にした自前実装**です（コードのコピーではありません）。
+
+**数値の出典**:
+- このセッションで実測: sparse MoE（llm-jp-3-440m）の PPL・速度・量子化・ルーティング監査
+  （[SPARSE_MOE.md](SPARSE_MOE.md)）、E=8/14/16 の厳密変換。
+- 過去のセッションで記録された実測（本 README 更新時点で再実行していない）: Mistral-Small-24B の
+  PPL／サイズ、SmolLM2-135M の exact-reconstruction PPL、Qwen3 dense→qwen3moe の PPL。
+- 再現に必要なモデル・データ・GPU は同梱していません。
+
+**モデル・データのライセンス**: 本リポジトリはモデルや学習データを配布しません。
+変換・蒸留するモデル／データのライセンスは利用者の責任です（例: llm-jp-3 は Apache-2.0、llama.cpp は MIT）。
+
+**個人情報・秘密情報**: 公開ツリーにローカルパス・API キー・メールアドレス等は含まれていません
+（`docs/` と `media/` は .gitignore 対象）。git のコミットメタデータ（author email）は公開されます。
 
 ## ライセンス
 

@@ -34,6 +34,8 @@ python -m dense2moe export-mixtral --dir hf --out mixtral --expert-scale 7
 python <llama.cpp>/convert_hf_to_gguf.py mixtral --outfile model-f16.gguf --outtype f16
 ```
 
+`materialize-sparse` は既存の `--out` ディレクトリを拒否します（上書きは `--force`）。
+
 - 学習対象は expert 重み（E 個）と router `[E, H]` のみです（attention は既定で凍結）。
 - forward は llama.cpp の Mixtral routing と同一です: `out = Σ_{e∈top-k} softmax(top-k logits)_e · k · F_e(h)`。
 - 損失は `kd_weight·KL(teacher‖student, T=2) + ce_weight·CE + lb_weight·load-balance` です。

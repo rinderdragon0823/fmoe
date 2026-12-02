@@ -489,7 +489,8 @@ def cmd_materialize_sparse(args) -> int:
     try:
         from . import distill_moe as dm
 
-        res = dm.write_sparse_dir(args.base, args.npz, args.out, k=args.k)
+        res = dm.write_sparse_dir(args.base, args.npz, args.out, k=args.k,
+                                  force=args.force)
     except (ValueError, FileNotFoundError) as e:
         raise SystemExit(f"error: {e}")
     if args.json:
@@ -1058,6 +1059,8 @@ def build_parser() -> argparse.ArgumentParser:
     ms.add_argument("--npz", required=True, help="experts_stepN.npz from distill-sparse")
     ms.add_argument("--out", required=True, help="output HF dir with trained weights")
     ms.add_argument("--k", type=int, required=True)
+    ms.add_argument("--force", action="store_true",
+                    help="overwrite an existing --out directory (refused by default)")
     ms.add_argument("--json", action="store_true")
     ms.set_defaults(func=cmd_materialize_sparse)
 

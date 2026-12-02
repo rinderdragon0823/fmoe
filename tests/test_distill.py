@@ -77,3 +77,16 @@ def test_teacher_logits_dispatches_on_model_kind(monkeypatch):
     assert distill_moe.teacher_logits(_FakeTeacher(False), None) is sentinel_dense
     assert distill_moe.teacher_logits(_FakeTeacher(True), None) is sentinel_moe
 
+
+def test_write_sparse_dir_refuses_existing_output(tmp_path):
+    """materialize-sparse must not delete an existing --out directory by accident."""
+    from dense2moe import distill_moe
+
+    out = tmp_path / "hf"
+    out.mkdir()
+    (out / "keep.txt").write_text("do not delete", encoding="utf-8")
+    with pytest.raises(FileExistsError, match="already exists"):
+        distill_moe.write_sparse_dir(str(tmp_path / "base"), str(tmp_path / "x.npz"),
+                                     str(out), k=7)
+    assert (out / "keep.txt").read_text(encoding="utf-8") == "do not delete"
+

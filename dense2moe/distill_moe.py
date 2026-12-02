@@ -524,14 +524,24 @@ def distill_sparse(teacher_dir, student_dir, out_dir, *, k, corpora,
 # materialise a sparse checkpoint into a normal HF Mixtral dir
 # --------------------------------------------------------------------------- #
 
-def write_sparse_dir(base_dir: str, npz_path: str, out_dir: str, *, k: int):
-    """Copy ``base_dir`` and write the trained experts/routers, config top_k=k."""
+def write_sparse_dir(base_dir: str, npz_path: str, out_dir: str, *, k: int,
+                     force: bool = False):
+    """Copy ``base_dir`` and write the trained experts/routers, config top_k=k.
+
+    An existing ``out_dir`` is refused unless ``force`` is set, so a typo in
+    ``--out`` cannot silently delete an unrelated directory.
+    """
     from . import st_io
+
+    if os.path.exists(out_dir):
+        if not force:
+            raise FileExistsError(
+                f"{out_dir} already exists; pass force=True (CLI: --force) to overwrite")
+        shutil.rmtree(out_dir)
 
     z = np.load(npz_path)
     meta = json.loads(str(z["meta"])) if "meta" in z else {}
 
-    shutil.rmtree(out_dir, ignore_errors=True)
     shutil.copytree(base_dir, out_dir)
 
     n_layers = 1 + max(int(re.match(r"L(\d+)E", k2).group(1))
