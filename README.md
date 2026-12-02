@@ -905,11 +905,14 @@ llama.cpp が拒否するチェックポイントトークナイザ（`BPE pre-t
 | fold | `fold` | ファイルサイズ・メモリ（E→K、学習なし） |
 | **sparse 蒸留** | `distill-sparse` | **トークンあたりの active 計算**（k<E） |
 
+いずれも E=8（8 個の expert）のモデルで、トークンごとに k 個だけを使います（例: k=7/8 は 8 個中 7 個）。
+
 ```powershell
 # 1) E=8 に厳密分割
 python -m dense2moe convert --src <dense_hf> --out moe8 -E 8 -k 8 --exact --verify-inline
 
-# 2) sparse 蒸留（teacher は元の dense モデル、変換済み MoE、より大きい同系モデルでも可）
+# 2) E=8 のうち k=7 個だけを使う sparse 蒸留（--k 6 なら 6/8）
+#    teacher は元の dense モデル、変換済み MoE、より大きい同系モデルでも可
 python -m dense2moe distill-sparse --teacher <dense_hf> --student moe8 --k 7 `
   --tokens tokens.npy --steps 10000 --lr 2.5e-4 --kd-weight 1.0 --ce-weight 0.5 `
   --out run-k7
@@ -922,10 +925,10 @@ python -m dense2moe export-mixtral --dir hf --out mixtral --expert-scale 7
 - teacher の選び方（元の dense / 大きい同系モデル / 変換済み MoE、`--teacher-device cpu` など）は
   [SPARSE_MOE.md](SPARSE_MOE.md) を参照してください。
 - 実測例・限界・再現コマンドも [SPARSE_MOE.md](SPARSE_MOE.md) にまとめています
-  （llm-jp-3-440m 日本語: k=7 で wiki PPL +23%、q4_0 284MB で +1.9%、q4_0 の生成速度は f16 の 2.1 倍）。
+  （llm-jp-3-440m 日本語: k=7/8 で wiki PPL +23%、q4_0 284MB で +1.9%、q4_0 の生成速度は f16 の 2.1 倍）。
 - **注意**: 蒸留された router は「層ごとに固定の expert 集合」に収束することがあります（実質 fold）。
   本物の sparse routing かどうかは、選択集合の変化率・router 重みの一様性・expert 使用率で監査してください
-  （SPARSE_MOE.md の「ルーティング監査」節）。今回の 440m k=7 では 16 層中 9 層が固定集合でした。
+  （SPARSE_MOE.md の「ルーティング監査」節）。今回の 440m k=7/8 では 16 層中 9 層が固定集合でした。
 - E は `intermediate_size` の約数のみ指定できます（例: 3584 → 2, 4, 7, 8, 14, 16, 28, 32, 56, 64）。
   expert 幅が 256 の倍数なら K-quant、32 の倍数なら q4_0/q8_0 が使えます（3584 では E=14 が K-quant 可）。
 
